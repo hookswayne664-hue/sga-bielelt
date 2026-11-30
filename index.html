@@ -4228,6 +4228,7 @@ async function dExec(c){
   const upd=()=>{const o=read();form.querySelector("#dtv").textContent=dTotal({v:o});form.querySelectorAll(".dauto").forEach(e=>e.textContent=dqVal({v:o},DQ.find(q=>q.k===e.dataset.q)));const z=!Object.keys(o).length&&!form.querySelector("#diw").checked;form.querySelector("#dzw").hidden=!z;};form.querySelector("#diw").onchange=()=>upd();
   form.querySelectorAll("input[data-k]").forEach(x=>x.oninput=upd);
   upd();
+  const T0=Date.now();let T1=0;const tf=()=>{if(!T1)T1=Date.now();};form.addEventListener("input",tf,true);form.addEventListener("change",tf,true);
   sv.onclick=async()=>{
     const o=read(),ex=form.querySelector("input[name=dex]:checked").value==="1",ext=form.querySelector("#dext").value.trim(),note=form.querySelector("#dnote").value.trim();
     const iw=form.querySelector("#diw").checked,z=!Object.keys(o).length&&!iw;
@@ -4238,7 +4239,8 @@ async function dExec(c){
       if(a&&g>a){toast("«"+q.s+"»: ГББ-ийн тоо ("+g+") хөрөнгийн тооноос ("+a+") их байна. ГББ бүрт дор хаяж 1 хөрөнгө байх ёстой.","te");return;}}
     const big=DQ.filter(q=>q.u!=="₮"&&dqVal({v:o},q)>60);if(big.length&&!confirmBig(big))return;
     sv.disabled=true;sv.textContent="⏳ Хадгалж байна...";
-    try{await dbSet("daily/"+u+"/"+day+"/"+no,{v:o,ex:ex?1:0,ext:ex?ext:"",note,zero:z?1:0,iw:iw?1:0,ts:Date.now(),name:nm});
+    const nw=Date.now(),pt=r.tm||{},tm={o:Math.round((nw-T0)/1000),e:Math.round((nw-(T1||T0))/1000),n:(pt.n||0)+1,f:pt.f||Math.round((nw-(T1||T0))/1000),dv:(matchMedia("(pointer:coarse)").matches?"m":"d")+(matchMedia("(display-mode: standalone)").matches?"a":"")};
+    try{await dbSet("daily/"+u+"/"+day+"/"+no,{v:o,ex:ex?1:0,ext:ex?ext:"",note,zero:z?1:0,iw:iw?1:0,ts:nw,name:nm,tm});
       toast("✅ "+(day===today?"Өнөөдрийн":dLab(day)+"-ны")+" мэдээ хадгалагдлаа","ts");try{SND.play("send");}catch{}c.innerHTML="";dExec(c);}
     catch(e){sv.disabled=false;sv.textContent="💾 Мэдээ хадгалах";toast("Хадгалж чадсангүй: "+(e&&e.message||e),"te");}
   };
@@ -5295,11 +5297,12 @@ async function aDailyAudit(w){
   const t=ymd(new Date()),f=(()=>{const d=new Date();d.setDate(d.getDate()-20);return ymd(d);})();
   let D={},R={};try{[D,R]=await Promise.all([dLoad(u,f,t),dbGet("dreg/"+u).then(x=>x||{})]);}catch(e){B.innerHTML="<div class='dalert'>Уншиж чадсангүй: "+esc(e&&e.message||e)+"</div>";return;}
   const nos=unitDists(u).map(String),abs=dObj(R.abs),fmt=ts=>ts?new Date(ts).toLocaleString("mn-MN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
-  let h="<h3 class='dsec'>Шийдвэр гүйцэтгэгчдийн өдрийн мэдээ (сүүлийн 3 долоо хоног)</h3><table class='dtbl'><tr><th>Огноо</th><th>Бөглөсөн</th><th>Ажиллаагүй</th><th>Бөглөөгүй</th><th>Сүүлд хадгалсан</th></tr>";
+  let h="<h3 class='dsec'>Шийдвэр гүйцэтгэгчдийн өдрийн мэдээ (сүүлийн 3 долоо хоног)</h3><table class='dtbl'><tr><th>Огноо</th><th>Бөглөсөн</th><th>Ажиллаагүй</th><th>Бөглөөгүй</th><th>Сүүлд хадгалсан</th><th title='Анх бөглөхөд зарцуулсан хугацааны медиан (эхний нүд бөглөснөөс хадгалах хүртэл)'>⏱ Бөглөх хугацаа</th></tr>";
+  const md=a=>{a=a.slice().sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:0;},mm=x=>x>=60?Math.floor(x/60)+" мин "+(x%60)+" с":x+" с",ALLT=[];
   const days=[];for(let d=new Date();ymd(d)>=f;d.setDate(d.getDate()-1)){if(d.getDay()%6)days.push(ymd(d));}
-  days.forEach(dt=>{const day=dObj(D[dt]);const fl=nos.filter(n=>day[n]).length,ab=nos.filter(n=>!day[n]&&dAbsOn(abs,n,dt)).length,ms=nos.length-fl-ab;const last=Math.max(0,...Object.values(day).map(r=>r&&r.ts||0));
-    h+="<tr><td>"+dt.replace(/-/g,".")+"</td><td><b>"+fl+"</b>/"+nos.length+"</td><td>"+ab+"</td><td>"+(ms>0?"<span style='color:var(--rd);font-weight:700'>"+ms+"</span>":"0")+"</td><td>"+(last?fmt(last):"—")+"</td></tr>";});
-  h+="</table>";
+  days.forEach(dt=>{const day=dObj(D[dt]);const fl=nos.filter(n=>day[n]).length,ab=nos.filter(n=>!day[n]&&dAbsOn(abs,n,dt)).length,ms=nos.length-fl-ab;const last=Math.max(0,...Object.values(day).map(r=>r&&r.ts||0));const TT=Object.values(day).map(r=>r&&r.tm&&!r.zero&&r.tm.f).filter(x=>x>0&&x<7200);ALLT.push(...TT);
+    h+="<tr><td>"+dt.replace(/-/g,".")+"</td><td><b>"+fl+"</b>/"+nos.length+"</td><td>"+ab+"</td><td>"+(ms>0?"<span style='color:var(--rd);font-weight:700'>"+ms+"</span>":"0")+"</td><td>"+(last?fmt(last):"—")+"</td><td>"+(TT.length?mm(md(TT))+" <span class='dz'>("+TT.length+")</span>":"—")+"</td></tr>";});
+  h+="</table>";if(ALLT.length)h+="<div class='dz' style='margin-top:6px'>⏱ 3 долоо хоногийн дундаж (медиан): <b>"+mm(md(ALLT))+"</b>, "+ALLT.length+" мэдээгээр. Ажиллагаа явуулаагүй (0) мэдээ, 2 цагаас урт хугацаа тооцоонд орохгүй.</div>";
   const wk=dObj(R.wk),wks=Object.keys(wk).sort().reverse().slice(0,8);
   h+="<h3 class='dsec'>Ахлах шийдвэр гүйцэтгэгчийн 7 хоногийн мэдээ (1.1, 1.3, 1.4)</h3><table class='dtbl'><tr><th>7 хоног</th><th>Илгээсэн цаг</th><th>Хугацаа (Даваа 09:00)</th><th>Төлөв</th></tr>";
   if(!wks.length)h+="<tr><td colspan='4' class='dz'>Илгээсэн 7 хоногийн мэдээ алга</td></tr>";
