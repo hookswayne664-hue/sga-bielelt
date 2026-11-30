@@ -1752,7 +1752,7 @@ function renderTabs(){
   if(isExec()){tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"mydata",l:"📂 Миний мэдээ"});}
   else if(!isA){tabs.push({id:"data",l:"📋 Мэдээ оруулах"});tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"mydata",l:"📂 Миний мэдээ"});}
   if(!isExec()){tabs.push({id:"calendar",l:"🗓️ Хуанли"});tabs.push({id:"chat",l:"💬 Чат"});if(!isA)tabs.push({id:"staff",l:"👥 Шийдвэр гүйцэтгэгчид"});}
-  if(isA){tabs.push({id:"summary",l:"📊 Нэгдсэн дүн"});tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"survey",l:"📋 Судалгаа"});tabs.push({id:"ai",l:"✨ AI Тайлан"});tabs.push({id:"files",l:"📎 Файлын сан"});tabs.push({id:"archive",l:"📁 Архив"});tabs.push({id:"gsheets",l:"🔗 Хэргийн бүртгэл"});tabs.push({id:"config",l:"⚙️ Тохиргоо"});}
+  if(isA){tabs.push({id:"summary",l:"📊 Нэгдсэн дүн"});tabs.push({id:"audit",l:"🧾 Биелэлт ирүүлэлт"});tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"survey",l:"📋 Судалгаа"});tabs.push({id:"ai",l:"✨ AI Тайлан"});tabs.push({id:"files",l:"📎 Файлын сан"});tabs.push({id:"archive",l:"📁 Архив"});tabs.push({id:"gsheets",l:"🔗 Хэргийн бүртгэл"});tabs.push({id:"config",l:"⚙️ Тохиргоо"});}
   const tb=document.getElementById("TB");tb.innerHTML="";
   tabs.forEach(t=>{
     const d=mk("div","tab"+(S.tab===t.id?" on":""));
@@ -1771,6 +1771,7 @@ function renderTab(id){
   else if(id==="mydata"){if(isExec())tExecMine(c);else tMyData(c);}
   else if(id==="chat")tChat(c);
   else if(id==="summary")tSummary(c);
+  else if(id==="audit"&&S.user.isAdmin){const w=mk("div");c.appendChild(w);aAudit(w).then(()=>aW2M(w));}
   else if(id==="ai")tAI(c);
   else if(id==="files")tFiles(c);
   else if(id==="survey")tSurvey(c);
@@ -4337,7 +4338,7 @@ async function dAdmin(c){
 // dreg/<нэгж>/wk/<Даваа YYYY-MM-DD> = {v:{..},ts}  — 1.1, 1.3, 1.4 долоо хоногийн тоон мэдээ (үлдэгдлийг гинжээр тооцно)
 // dreg/<нэгж>/<spec|disc|eth|crim|comp|appt|trn>/<id> — тохиолдлын бүртгэл
 // dreg/<нэгж>/staff/<YYYY-MM> = {v:{..},ts} — 4.2 орон тоо
-const ASEC=[["h","📋 Миний хийх ажил"],["d","👥 Шийдвэр гүйцэтгэгчдийн мэдээ"],["r","🧾 Мэдээ ирүүлэлт"],["1","1. ШГ ажиллагаа · 7 хоног бүр"],["2","2. Сахилга · тухай бүр"],["3","3. Өргөдөл, гомдол · тухай бүр"],["4","4. Хүний нөөц · сар бүр"]];
+const ASEC=[["h","📋 Миний хийх ажил"],["d","👥 Шийдвэр гүйцэтгэгчдийн мэдээ"],["r","🧾 Өдрийн мэдээ ирүүлэлт"],["1","1. ШГ ажиллагаа · 7 хоног бүр"],["2","2. Сахилга · тухай бүр"],["3","3. Өргөдөл, гомдол · тухай бүр"],["4","4. Хүний нөөц · сар бүр"]];
 const AW11=[
  {k:"a1",s:"Шүүх хуралдаан",t:"Шүүх хуралдаанд оролцсон",c:DCOURT,h:"Шийдвэр гүйцэтгэгчдийн тоо өдрийн мэдээнээс автоматаар ирнэ. Нүдэнд ЗӨВХӨН ахлах шийдвэр гүйцэтгэгч өөрөө оролцсон тоог бичнэ (жишээ нь 1) — систем нэмж нийт тоог гаргана."},
  {k:"a2",s:"Төлөөлөх эрх",t:"Бусад байгууллагад төлөөлөх эрхээ хэрэгжүүлсэн",c:["Цагдаа","Прокурор","АТГ","Бусад"],ck:[1,3,2,4],h:"Шүүх хуралдаанд оролцсоныг 1.1.1-д бичнэ — энд давхар бичихгүй"},
@@ -4551,7 +4552,7 @@ async function tDaily(c){
     const bar=mk("div","dctl"),b=mk("button","btn bx");b.textContent="← Бүх нэгж";b.onclick=()=>{S._daUnit=null;re();};bar.appendChild(b);bar.insertAdjacentHTML("beforeend","<b>"+esc(u+" · "+unitNm(u))+"</b>");w.appendChild(bar);
     const w2=mk("div");w.appendChild(w2);return aUnit(w2,u,sec,false);}
   aSecNav(c,re);const w=mk("div");c.appendChild(w);
-  if(S.user.isAdmin){const r=sec==="d"?dAdmin(w):sec==="r"?aAudit(w).then(()=>aW2M(w)):aAdmin(w,sec);if(ymd(new Date())<"2027-02-01")aTestReset(c);return r;}
+  if(S.user.isAdmin){const r=sec==="d"?dAdmin(w):sec==="r"?aDailyAudit(w):aAdmin(w,sec);if(ymd(new Date())<"2027-02-01")aTestReset(c);return r;}
   if(sec==="h")return aTodo(w,S.user.code);
   return sec==="d"?dUnit(w,S.user.code,false):aUnit(w,S.user.code,sec,true);
 }
@@ -4942,7 +4943,7 @@ async function aAudit(w){
   const re=()=>{w.innerHTML="";aAudit(w).then(()=>aW2M(w));};
   const card=mk("div","card");w.appendChild(card);
   const units=S.units.filter(x=>!x.isAdmin&&!x.disabled);S._auU=S._auU||(units[0]||{}).code;
-  card.innerHTML="<h2>🧾 Мэдээ ирүүлэлтийн хяналт</h2><p class='dlead' style='margin-bottom:12px'>Сонгосон нэгжийн Firebase-д <b>бодитоор хадгалагдсан</b> бүх мэдээ. Нэгж «илгээсэн» гэж хэлж байгаа ч энд байхгүй бол Ерөнхий газарт хүрээгүй гэсэн үг. 7 хоногийн мэдээ өдөр бүрээр тусдаа бичлэг болж хадгалагддаг.</p>";
+  card.innerHTML="<h2>🧾 Төлөвлөгөөний биелэлт ирүүлэлтийн хяналт</h2><p class='dlead' style='margin-bottom:12px'>Сонгосон нэгжийн Firebase-д <b>бодитоор хадгалагдсан</b> бүх мэдээ. Нэгж «илгээсэн» гэж хэлж байгаа ч энд байхгүй бол Ерөнхий газарт хүрээгүй гэсэн үг. 7 хоногийн мэдээ өдөр бүрээр тусдаа бичлэг болж хадгалагддаг.</p>";
   const ctl=mk("div","dctl"),sel=mk("select");units.forEach(u=>{const o=mk("option");o.value=u.code;o.textContent=u.code+" · "+unitNm(u.code);if(u.code===S._auU)o.selected=true;sel.appendChild(o);});
   sel.onchange=()=>{S._auU=sel.value;re();};const xb=mk("button","btn bx");xb.textContent="⬇ Excel";ctl.appendChild(sel);ctl.appendChild(xb);card.appendChild(ctl);
   const body=mk("div");card.appendChild(body);body.innerHTML="<div class='dz'>⏳ Firebase-ээс уншиж байна...</div>";
@@ -5260,6 +5261,36 @@ async function bioHdr(){const h=document.getElementById("btnTheme");if(!h||!S.us
 window._sosAC=null;["touchstart","pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{try{if(!window._sosAC){window._sosAC=new (window.AudioContext||window.webkitAudioContext)();}if(window._sosAC.state==="suspended")window._sosAC.resume();
   if(!window._sosAC._u){const o=window._sosAC.createOscillator(),g=window._sosAC.createGain();g.gain.value=0.0001;o.connect(g);g.connect(window._sosAC.destination);o.start();o.stop(window._sosAC.currentTime+.05);window._sosAC._u=1;}}catch{}},{passive:true}));
 
+// ---------- Админ: «🧾 Өдрийн мэдээ ирүүлэлт» — өдөр бүрийн, 7 хоног бүрийн, тухай бүрийн мэдээ (төлөвлөгөөний биелэлт биш) ----------
+async function aDailyAudit(w){
+  const us=S.units.filter(x=>!x.isAdmin&&!x.disabled);if(!S._daU)S._daU=us[0]&&us[0].code;
+  const card=mk("div","card");w.appendChild(card);
+  const sel="<select id='daU' style='padding:8px;border-radius:8px;border:1px solid #CBD5E1;min-width:260px'>"+us.map(x=>"<option value='"+x.code+"'"+(x.code===S._daU?" selected":"")+">"+esc(x.code+" · "+x.name)+"</option>").join("")+"</select>";
+  card.innerHTML="<h2>🧾 Өдрийн мэдээ ирүүлэлтийн хяналт</h2><p class='dlead'>Шийдвэр гүйцэтгэгчдийн өдөр бүрийн мэдээ, ахлах шийдвэр гүйцэтгэгчийн 7 хоног бүрийн болон тухай бүрийн мэдээ Firebase-д бодитоор хадгалагдсан эсэх. Төлөвлөгөөний биелэлт (ХЗДХС 01, Эрс сайжруулах г.м.)-ийн ирүүлэлт «🧾 Биелэлт ирүүлэлт» цэсэнд байна.</p>"+sel+"<div id='daB' style='margin-top:14px'><div class='dz'>⏳ Ачаалж байна...</div></div>";
+  card.querySelector("#daU").onchange=e=>{S._daU=e.target.value;w.innerHTML="";aDailyAudit(w);};
+  const u=S._daU,B=card.querySelector("#daB");if(!u){B.innerHTML="";return;}
+  const t=ymd(new Date()),f=(()=>{const d=new Date();d.setDate(d.getDate()-20);return ymd(d);})();
+  let D={},R={};try{[D,R]=await Promise.all([dLoad(u,f,t),dbGet("dreg/"+u).then(x=>x||{})]);}catch(e){B.innerHTML="<div class='dalert'>Уншиж чадсангүй: "+esc(e&&e.message||e)+"</div>";return;}
+  const nos=unitDists(u).map(String),abs=dObj(R.abs),fmt=ts=>ts?new Date(ts).toLocaleString("mn-MN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+  let h="<h3 class='dsec'>Шийдвэр гүйцэтгэгчдийн өдрийн мэдээ (сүүлийн 3 долоо хоног)</h3><table class='dtbl'><tr><th>Огноо</th><th>Бөглөсөн</th><th>Ажиллаагүй</th><th>Бөглөөгүй</th><th>Сүүлд хадгалсан</th></tr>";
+  const days=[];for(let d=new Date();ymd(d)>=f;d.setDate(d.getDate()-1)){if(d.getDay()%6)days.push(ymd(d));}
+  days.forEach(dt=>{const day=dObj(D[dt]);const fl=nos.filter(n=>day[n]).length,ab=nos.filter(n=>!day[n]&&dAbsOn(abs,n,dt)).length,ms=nos.length-fl-ab;const last=Math.max(0,...Object.values(day).map(r=>r&&r.ts||0));
+    h+="<tr><td>"+dt.replace(/-/g,".")+"</td><td><b>"+fl+"</b>/"+nos.length+"</td><td>"+ab+"</td><td>"+(ms>0?"<span style='color:var(--rd);font-weight:700'>"+ms+"</span>":"0")+"</td><td>"+(last?fmt(last):"—")+"</td></tr>";});
+  h+="</table>";
+  const wk=dObj(R.wk),wks=Object.keys(wk).sort().reverse().slice(0,8);
+  h+="<h3 class='dsec'>Ахлах шийдвэр гүйцэтгэгчийн 7 хоногийн мэдээ (1.1, 1.3, 1.4)</h3><table class='dtbl'><tr><th>7 хоног</th><th>Илгээсэн цаг</th><th>Хугацаа (Даваа 09:00)</th><th>Төлөв</th></tr>";
+  if(!wks.length)h+="<tr><td colspan='4' class='dz'>Илгээсэн 7 хоногийн мэдээ алга</td></tr>";
+  wks.forEach(k=>{const r=wk[k]||{},dl=aWkDeadline(k);const late=r.ts&&r.ts>dl.getTime();h+="<tr><td>"+esc(aWkLab(k))+"</td><td>"+fmt(r.ts)+"</td><td>"+fmt(dl.getTime())+"</td><td>"+(r.ts?(late?"<span class='badge bwarn'>Хоцорч илгээсэн</span>":"<span class='badge bok'>Хугацаандаа</span>"):"—")+"</td></tr>";});
+  const cur=aMon(t),prev=(()=>{const d=dD(cur);d.setDate(d.getDate()-7);return ymd(d);})();
+  if(!wk[prev])h+="<tr><td>"+esc(aWkLab(prev))+"</td><td>—</td><td>"+fmt(aWkDeadline(prev).getTime())+"</td><td>"+(new Date()>aWkDeadline(prev)?"<span class='badge bfail'>Илгээгээгүй</span>":"<span class='badge bwarn'>Хүлээгдэж байна</span>")+"</td></tr>";
+  h+="</table>";
+  const REG=[["spec","1.2. Онцгой ба тусгай ажиллагаа"],["disc","2.1. Сахилга"],["eth","2.2. Ёс зүй"],["crim","2.3. Гэмт хэрэг, зөрчил"],["comp","3. Өргөдөл, гомдол"],["appt","4.3. Томилгоо"],["trn","4.4. Сургалт"],["abs","4.1. Ажиллаагүй алба хаагч"]];
+  h+="<h3 class='dsec'>Тухай бүрийн бүртгэл</h3><table class='dtbl'><tr><th>Бүртгэл</th><th>Нийт</th><th>Сүүлд бүртгэсэн</th></tr>";
+  REG.forEach(([k,l])=>{const L=aList(R,k);const last=L.map(r=>r.ts||(r.d?Date.parse(r.d):0)||0).reduce((a,b)=>Math.max(a,b),0);h+="<tr><td>"+l+"</td><td>"+L.length+"</td><td>"+(last?fmt(last):"—")+"</td></tr>";});
+  const st=dObj(R.staff),M=t.slice(0,7);h+="<tr><td>4.2. Орон тоо ("+M.replace("-",".")+")</td><td>"+(st[M]?"✅":"—")+"</td><td>"+(st[M]&&st[M].ts?fmt(st[M].ts):"—")+"</td></tr></table>";
+  const sl=aList(R,"sosLog");if(sl.length){h+="<h3 class='dsec'>🚨 SOS дохио</h3><table class='dtbl'><tr><th>Цаг</th><th>Тойрог</th><th>Нэр</th><th>Хүлээн авсан</th></tr>";sl.sort((a,b)=>b.ts-a.ts).slice(0,10).forEach(r=>{h+="<tr><td>"+fmt(r.ts)+"</td><td>"+esc(r.no)+"</td><td>"+esc(r.name||"")+"</td><td>"+fmt(r.ack)+"</td></tr>";});h+="</table>";}
+  B.innerHTML=h;
+}
 </script>
 </body>
 </html>
