@@ -425,7 +425,7 @@ function cycleTheme(){let t="";try{t=localStorage.getItem("sga_theme")||"";}catc
         <p class="llead rise d3">Төлөвлөгөө, биелэлт, судалгааны мэдээг нэг цонхноос бөглөж, нэг товчоор илгээнэ. Албаны бодит биелэлт, нэгж бүрийн хувь нэмэр — бүгд нэг дор.</p>
         <div class="lstats rise d4">
           <div><b style="color:#0F766E" data-count="31">0</b><span>газар, хэлтэс</span></div>
-          <div><b style="color:#1D4ED8" data-count="8" id="lsPlans">0</b><span>төлөвлөгөө, судалгаа</span></div>
+          <div><b style="color:#1D4ED8" data-count="6" id="lsPlans">0</b><span>төлөвлөгөө, судалгаа</span></div>
           <div><b style="color:#B45309" data-count="304">0</b><span>тойрог</span></div>
         </div>
       </div>
@@ -660,7 +660,7 @@ async function syncDist(){
 }
 async function savePlanModes(){
   try{localStorage.setItem("sga_planModes",JSON.stringify(S.planModes));}catch{}
-  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planModes"),S.planModes);}catch{}}
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planModes"),S.planModes);}catch(e){saveFailMsg(e);}}
 }
 let aiTxt="",dFreq="week",dPer="",mFreq="week",sFreq="week";
 let chatMsgs=[],chatLastId=0,chatTimer=null;
@@ -1587,9 +1587,11 @@ const PLAN_COLORS=["#14B8A6","#3B82F6","#F59E0B","#8B5CF6","#F97316","#10B981","
 function planFreq(pl){if(S.planFreqs&&S.planFreqs[pl])return S.planFreqs[pl];const i=S.inds.find(x=>(x.plans||[]).includes(pl));return i?i.freq:"month";}
 // Төлөвлөгөөний нэрийг харуулахад: сан дахь түлхүүр (хуучин нэр) өөрчлөгдөхгүй, зөвхөн харагдах бичгийг засна
 function planLabel(p){return String(p).replace("Харааа","Хараа");}
+const UNUSED_PLANS=["ЗГ 2024-2028","2026-2030"];
 function fillLanding(){
   try{
-    const plans=(S.activePlans&&S.activePlans.length?S.activePlans:S.plans)||[];
+    // Нэвтрээгүй, анх нээж буй хүнд ашиглагдахгүй туршилтын төлөвлөгөөнүүдийг харуулахгүй
+    const plans=(S.activePlans&&S.activePlans.length?S.activePlans:(S.plans||[]).filter(p=>!UNUSED_PLANS.includes(p)))||[];
     const tk=document.getElementById("lTicker");
     if(tk){const items=plans.map((p,i)=>"<span><i style='background:"+PLAN_COLORS[i%PLAN_COLORS.length]+"'></i><b>"+esc(planLabel(p))+"</b> · "+esc(FREQ_MN[planFreq(p)]||"")+"</span>").join("");tk.innerHTML=items+items;}
     const lp=document.getElementById("lsPlans");if(lp&&plans.length)lp.setAttribute("data-count",plans.length);
@@ -2182,6 +2184,8 @@ async function fbSaveEntry(entry,plans){
     return ok;}
   catch(e){console.error("[SGA fbSaveEntry] FAIL:",e);return false;}
 }
+// Админы тохиргоо серверт хадгалагдаагүй үед дэлгэцэнд мэдэгдэнэ
+function saveFailMsg(e){console.error("[SGA save]",e);toast("⚠️ Өөрчлөлт серверт хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.","te");}
 function fbFailMsg(){toast("❌ Мэдээ Ерөнхий газарт ХҮРСЭНГҮЙ. Интернэтээ шалгаад «Илгээх» товчийг дахин дарна уу. Хуудсаа хаавал мэдээ алга болно.","te");}
 async function withServer(local,unit,period,freq){
   let srv=null;
@@ -2836,7 +2840,7 @@ async function revokePlanForUnit(ucode,uname,plan,entries){
     }
     entry.plans=plansHere;
     if(fbDB&&window._set){
-      try{await window._set(window._r(fbDB,"data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_")),entry);}catch(e){console.error("[SGA revoke] Firebase FAIL:",e);}
+      try{await window._set(window._r(fbDB,"data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_")),entry);}catch(e){console.error("[SGA revoke] Firebase FAIL:",e);saveFailMsg(e);}
     }
     try{api("saveData",{data:JSON.stringify(entry)});}catch{}
   }
@@ -3979,7 +3983,7 @@ function buildCfg(c){
       if(!plansHere.size){skipped++;continue;}
       entry.plans=Array.from(plansHere);
       if(fbDB&&window._set){
-        try{await window._set(window._r(fbDB,"data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_")),entry);}catch(e){console.error("[SGA migration] Firebase FAIL:",e);}
+        try{await window._set(window._r(fbDB,"data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_")),entry);}catch(e){console.error("[SGA migration] Firebase FAIL:",e);saveFailMsg(e);}
       }
       try{api("saveData",{data:JSON.stringify(entry)});}catch{}
       fixed++;
@@ -4036,15 +4040,14 @@ async function savePlanDeadline(plan,day){
   else{S.planDeadlines[plan]={day:Number(day)};}
   try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}
   if(fbDB&&window._set){
-    try{await window._set(window._r(fbDB,"config/planDeadlines"),S.planDeadlines);}catch(e){console.warn("[SGA] Plan deadline save FAIL:",e);}
+    try{await window._set(window._r(fbDB,"config/planDeadlines"),S.planDeadlines);}catch(e){console.warn("[SGA] Plan deadline save FAIL:",e);saveFailMsg(e);}
   }
 }
 async function saveActivePlans(){
   try{localStorage.setItem("sga_aplans",JSON.stringify(S.activePlans));}catch{}
   try{localStorage.setItem("sga_planActivatedAt",JSON.stringify(S.planActivatedAt));}catch{}
   if(fbDB&&window._set){
-    try{await window._set(window._r(fbDB,"activePlans"),S.activePlans);}catch{}
-    try{await window._set(window._r(fbDB,"planActivatedAt"),S.planActivatedAt);}catch{}
+    try{await window._set(window._r(fbDB,"activePlans"),S.activePlans);await window._set(window._r(fbDB,"planActivatedAt"),S.planActivatedAt);}catch(e){saveFailMsg(e);return;}
   }
   toast("✅ Идэвхтэй төлөвлөгөөнүүд хадгалагдлаа","ts");
 }
@@ -4057,11 +4060,11 @@ async function savePlans(){
 }
 async function savePlanFreqs(){
   try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}
-  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planFreqs"),S.planFreqs);}catch{}}
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planFreqs"),S.planFreqs);}catch(e){saveFailMsg(e);}}
 }
 async function savePlanHints(){
   try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}
-  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planHints"),S.planHints);}catch{}}
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planHints"),S.planHints);}catch(e){saveFailMsg(e);}}
 }
 async function sAllPW(){
   const pwd=document.getElementById("allPW").value.trim();if(!pwd)return toast("Оруулна уу","te");
