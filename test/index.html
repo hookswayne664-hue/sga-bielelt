@@ -1527,7 +1527,7 @@ function lockPeriod(){
   doArchiveSnapshot(freq,period,plan,period+" — "+plan,true).catch(e=>console.warn("[SGA] Auto-archive FAIL:",e));
   sendTelegramNotify("🔒 «"+plan+"» төлөвлөгөө хаагдлаа ("+period+"). Мэдээ архивлагдлаа.");
   toast("🔒 "+plan+" — "+period+" хаагдаж, архивлагдлаа","ts");
-  renderTab("summary");
+  renderTab(S.tab);
 }
 
 function unlockPeriod(plan){
@@ -1540,7 +1540,7 @@ function unlockPeriod(plan){
   if(fbDB&&window._set){try{window._set(window._r(fbDB,"locked"),S.lockedPeriods);}catch{}}
   sendTelegramNotify("🔓 «"+activeLocked.plan+"» нээгдлээ — шинэ хугацаа эхэллээ. Нэгжүүд одоо бөглөж болно.");
   toast("🔓 "+activeLocked.plan+" нээгдлээ — дараа хугацаа эхэллээ","ts");
-  renderTab("summary");
+  renderTab(S.tab);
 }
 
 // ===== TABS =====
@@ -1787,7 +1787,7 @@ function renderTab(id){
   else if(id==="mydata"){if(isExec())tExecMine(c);else tMyData(c);}
   else if(id==="chat")tChat(c);
   else if(id==="summary")tSummary(c);
-  else if(id==="audit"&&S.user.isAdmin){const w=mk("div");c.appendChild(w);aAudit(w).then(()=>aW2M(w));}
+  else if(id==="audit"&&S.user.isAdmin){const w=mk("div");c.appendChild(w);aAudit(w);}
   else if(id==="ai")tAI(c);
   else if(id==="files")tFiles(c);
   else if(id==="survey")tSurvey(c);
@@ -2663,121 +2663,6 @@ function uBadge(n){const b=document.getElementById("tbadge");if(!b)return;b.text
 // ===== SUMMARY (Хяналт нэгтгэгдсэн) =====
 function tSummary(c){
   const P=getPer(),sps=sFreq==="week"?P.w:sFreq==="month"?P.mn:sFreq==="quarter"?P.q:P.yr;
-  // ===== ХУГАЦАА ХААХ (төлөвлөгөө тус бүрээр) — хаагдсан жагсаалт "Архив" таб руу шилжив =====
-  const lockCard=mk("div","card");
-  let lockHtml="<h2>🔒 Хугацаа хаах</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө тус бүрийг тусад нь хаана — нэг төлөвлөгөөг хаахад бусад төлөвлөгөөнд огт нөлөөлөхгүй. Хаагдсан төлөвлөгөөнүүдийг \u201c📁 Архив\u201d табаас харах, нээх боломжтой.</p>";
-  lockCard.innerHTML=lockHtml;
-  const lfr=mk("div","fr");
-  const lfi0=mk("div","fi");lfi0.innerHTML="<label>Төлөвлөгөө</label><select id='lockPlan'></select>";lfr.appendChild(lfi0);
-  const lfi1=mk("div","fi");lfi1.innerHTML="<label>Давтамж</label><select id='lockFreq' disabled><option value='week'>7 Хоног</option><option value='month'>Сар бүр</option><option value='quarter'>Улирал бүр</option><option value='year'>Жил бүр</option></select>";lfr.appendChild(lfi1);
-  lockCard.appendChild(lfr);
-  const lockInfo=mk("div");lockInfo.id="lockInfo";lockInfo.style.cssText="font-size:12px;color:var(--tx2);margin:6px 0 4px 0;padding:8px 10px;background:var(--bg3);border-radius:6px";lockCard.appendChild(lockInfo);
-  const lbtn=mk("button","btn bw");lbtn.style.marginTop="8px";lbtn.textContent="🔒 Сонгосон төлөвлөгөөг өнөөдрөөр хаах";lbtn.onclick=lockPeriod;lockCard.appendChild(lbtn);
-  setTimeout(()=>{
-    const plSel=document.getElementById("lockPlan"),fsel=document.getElementById("lockFreq"),info=document.getElementById("lockInfo");
-    if(!plSel||!fsel||!info)return;
-    const lockable=S.plans.filter(p=>!getPlanLock(p));
-    if(!lockable.length){plSel.innerHTML="<option value=''>— Бүх төлөвлөгөө хаагдсан —</option>";info.textContent="";return;}
-    lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);plSel.appendChild(o);});
-    function fillLockInfo(){
-      const plan=plSel.value;
-      const f=S.planFreqs[plan]||"week";
-      fsel.value=f;
-      const P2=getPer();
-      const ps=f==="week"?P2.w:f==="month"?P2.mn:f==="quarter"?P2.q:P2.yr;
-      const today=ps[0];
-      // Энэ төлөвлөгөө хамгийн сүүлд хэзээ нээгдсэнийг тодорхойлно:
-      // 1) хамгийн сүүлд НЭЭГДСЭН (unlock хийсэн) огноо байвал тэрийг,
-      // 2) байхгүй бол энэ төлөвлөгөөгөөр хамгийн эрт ирсэн мэдээний огноог,
-      // 3) аль нь ч байхгүй бол "тодорхойгүй (анхны удаа)" гэж харуулна.
-      const pastLocks=S.lockedPeriods.filter(lp=>lp.plan===plan&&!lp.active).sort((a,b)=>(a.unlockedAt||a.lockedAt)>(b.unlockedAt||b.lockedAt)?1:-1);
-      const lastClosed=pastLocks.length?pastLocks[pastLocks.length-1]:null;
-      let openedLabel;
-      if(lastClosed&&lastClosed.unlockedAt)openedLabel=lastClosed.unlockedAt+" (өмнөх хаалт нээгдсэнээс хойш)";
-      else{
-        const myEntries=S.data.filter(d=>d.freq===f&&(d.plans?d.plans.includes(plan):(S.inds.filter(i=>i.freq===f&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim())).some(i=>d.values&&d.values[i.id]!==undefined&&d.values[i.id]!==null&&d.values[i.id]!=="")))).sort((a,b)=>a.date>b.date?1:-1);
-        openedLabel=myEntries.length?myEntries[0].date+" (эхний мэдээ ирсэн огноо)":"Тодорхойгүй (анхны удаа)";
-      }
-      info.innerHTML="📅 Нээгдсэн: <b style='color:var(--tx)'>"+openedLabel+"</b><br>🔒 Хаах өдөр: <b style='color:var(--tx)'>"+today+" (өнөөдөр)</b> — өдрөөр сонгох шаардлагагүй, автоматаар өнөөдрийг авна."+
-        (lastClosed?"<br><span style='color:var(--tx3)'>Өмнөх хаалт: "+lastClosed.period+" ("+lastClosed.lockedAt+")</span>":"");
-    }
-    plSel.onchange=fillLockInfo;fillLockInfo();
-  },50);
-  c.appendChild(lockCard);
-  // ===== НЭГЖИЙН ТҮҮХ ТАТАХ (1 нэгж + 1 төлөвлөгөө — бүх хугацаа) =====
-  const histCard=mk("div","card");
-  histCard.innerHTML="<h2>🔍 Нэгжийн түүх татах</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Нэг нэгж, нэг төлөвлөгөөгөөр шүүж, тэр нэгжийн ХАМГИЙН ЭХНЭЭС хойшхи БҮХ хугацааны мэдээг нэг Excel-д (мөр бүр = period) татаж авна — харьцуулалт, шалгалт хийхэд зориулав.</p>";
-  const hfr=mk("div","fr");
-  const hfi1=mk("div","fi");hfi1.innerHTML="<label>Нэгж</label><select id='histUnit'></select>";hfr.appendChild(hfi1);
-  const hfi2=mk("div","fi");hfi2.innerHTML="<label>Төлөвлөгөө</label><select id='histPlan'></select>";hfr.appendChild(hfi2);
-  histCard.appendChild(hfr);
-  const hbtn=mk("button","btn bw");hbtn.style.marginTop="8px";hbtn.textContent="📊 Excel татах";
-  hbtn.onclick=()=>{
-    const ucode=document.getElementById("histUnit").value;
-    const plan=document.getElementById("histPlan").value;
-    if(!ucode||!plan)return;
-    const uname=(S.units.find(u=>u.code===ucode)||{}).name||ucode;
-    const inds=S.inds.filter(i=>(i.plans||[]).some(p=>p&&p.trim()===plan.trim()));const ids=inds.map(i=>i.id);
-    const entries=S.data.filter(d=>d.unit===ucode&&Object.keys(d.values||{}).some(k=>ids.includes(k)&&d.values[k]!==undefined&&d.values[k]!==null&&d.values[k]!==""));
-    if(!entries.length){toast("Энэ нэгж, төлөвлөгөөгөөр мэдээ олдсонгүй","te");return;}
-    exportUnitPlanHistory(ucode,uname,plan,entries);
-  };
-  histCard.appendChild(hbtn);
-  setTimeout(()=>{
-    const uSel=document.getElementById("histUnit"),pSel=document.getElementById("histPlan");
-    if(!uSel||!pSel)return;
-    S.units.filter(u=>!u.isAdmin&&!u.disabled).forEach(u=>{const o=mk("option");o.value=u.code;o.textContent=u.code+" — "+u.name;uSel.appendChild(o);});
-    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);pSel.appendChild(o);});
-  },50);
-  c.appendChild(histCard);
-  // ===== АРХИВЛАХ КАРТ =====
-  const archCard=mk("div","card");archCard.innerHTML="<h2>📁 Мэдээ архивлах</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Хугацааны мэдээг тухайн төлөвлөгөөгөөр тусад нь архивт хадгална.</p>";
-  const afr=mk("div","fr");
-  const afi1=mk("div","fi");afi1.innerHTML="<label>Давтамж</label><select id='aFreq'><option value='week'>7 Хоног</option><option value='month'>Сар бүр</option><option value='quarter'>Улирал бүр</option><option value='year'>Жил бүр</option></select>";afr.appendChild(afi1);
-  const afi2=mk("div","fi");afi2.innerHTML="<label>Период</label><select id='aPeriod'></select>";afr.appendChild(afi2);
-  archCard.appendChild(afr);
-  const afr2=mk("div","fr");
-  const afi3=mk("div","fi");afi3.innerHTML="<label>Төлөвлөгөө</label><select id='aPlan'></select>";afr2.appendChild(afi3);
-  const afi4=mk("div","fi");afi4.innerHTML="<label>Архивын нэр</label><input id='aName' placeholder='жишээ: 2026.06.15 ХЗДХС АД №01'>";afr2.appendChild(afi4);
-  archCard.appendChild(afr2);
-  const abtn=mk("button","btn bs");abtn.style.marginTop="8px";abtn.textContent="📁 Архивлах";
-  abtn.onclick=async()=>{
-    const freq=document.getElementById("aFreq").value;
-    const period=document.getElementById("aPeriod").value;
-    const plan=document.getElementById("aPlan").value;
-    const name=(document.getElementById("aName").value.trim())||(period+" — "+plan);
-    if(!period||!plan){toast("Период болон төлөвлөгөө сонгоно уу","te");return;}
-    await doArchiveSnapshot(freq,period,plan,name);
-    toast("📁 '"+name+"' архивлагдлаа","ts");
-  };
-  archCard.appendChild(abtn);
-  c.appendChild(archCard);
-  // Fill archive period/plan dropdowns
-  setTimeout(()=>{
-    const aFreq=document.getElementById("aFreq");
-    const aPeriod=document.getElementById("aPeriod");
-    const aPlan=document.getElementById("aPlan");
-    function fillArchPer(){
-      const P=getPer();const f=aFreq.value;
-      const ps=f==="week"?P.w:f==="month"?P.mn:f==="quarter"?P.q:P.yr;
-      aPeriod.innerHTML="";ps.forEach(p=>{const o=mk("option");o.textContent=p;aPeriod.appendChild(o);});
-      // auto-fill name
-      fillArchName();
-    }
-    function fillArchName(){
-      const ni=document.getElementById("aName");
-      if(!ni)return;
-      const p=aPeriod.value,pl=aPlan.value;
-      if(!ni.value||ni.dataset.auto==="1")ni.value=p+(pl&&pl!=="__all__"?" — "+pl:"");ni.dataset.auto="1";
-    }
-    const allOpt=mk("option");allOpt.value="__all__";allOpt.textContent="— Бүх төлөвлөгөө —";aPlan.appendChild(allOpt);
-    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);aPlan.appendChild(o);});
-    aPlan.onchange=fillArchName;
-    aPeriod.onchange=fillArchName;
-    aFreq.onchange=()=>{fillArchPer();};
-    document.getElementById("aName")?.addEventListener("input",function(){this.dataset.auto="0";});
-    fillArchPer();
-  },50);
   // ===== НЭГДСЭН ДҮНГИЙН ҮР ДҮН =====
   const card=mk("div","card");card.innerHTML="<h2>📊 Нэгдсэн дүн</h2>";
   const pt=mk("div","ptabs");
@@ -3845,7 +3730,52 @@ function tSurvey(c){
 }
 
 // ===== ARCHIVE =====
+// Хугацаа хаах карт («Архив» таб): хаахад тухайн хугацааны мэдээ автоматаар архивлагдана
+function buildLockCard(c){
+  // ===== ХУГАЦАА ХААХ (төлөвлөгөө тус бүрээр) — хаагдсан жагсаалт "Архив" таб руу шилжив =====
+  const lockCard=mk("div","card");
+  let lockHtml="<h2>🔒 Хугацаа хаах</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө тус бүрийг тусад нь хаана — нэг төлөвлөгөөг хаахад бусад төлөвлөгөөнд огт нөлөөлөхгүй. Хаагдсан төлөвлөгөөнүүдийг \u201c📁 Архив\u201d табаас харах, нээх боломжтой.</p>";
+  lockCard.innerHTML=lockHtml;
+  const lfr=mk("div","fr");
+  const lfi0=mk("div","fi");lfi0.innerHTML="<label>Төлөвлөгөө</label><select id='lockPlan'></select>";lfr.appendChild(lfi0);
+  const lfi1=mk("div","fi");lfi1.innerHTML="<label>Давтамж</label><select id='lockFreq' disabled><option value='week'>7 Хоног</option><option value='month'>Сар бүр</option><option value='quarter'>Улирал бүр</option><option value='year'>Жил бүр</option></select>";lfr.appendChild(lfi1);
+  lockCard.appendChild(lfr);
+  const lockInfo=mk("div");lockInfo.id="lockInfo";lockInfo.style.cssText="font-size:12px;color:var(--tx2);margin:6px 0 4px 0;padding:8px 10px;background:var(--bg3);border-radius:6px";lockCard.appendChild(lockInfo);
+  const lbtn=mk("button","btn bw");lbtn.style.marginTop="8px";lbtn.textContent="🔒 Сонгосон төлөвлөгөөг өнөөдрөөр хаах";lbtn.onclick=lockPeriod;lockCard.appendChild(lbtn);
+  setTimeout(()=>{
+    const plSel=document.getElementById("lockPlan"),fsel=document.getElementById("lockFreq"),info=document.getElementById("lockInfo");
+    if(!plSel||!fsel||!info)return;
+    const lockable=S.plans.filter(p=>!getPlanLock(p));
+    if(!lockable.length){plSel.innerHTML="<option value=''>— Бүх төлөвлөгөө хаагдсан —</option>";info.textContent="";return;}
+    lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);plSel.appendChild(o);});
+    function fillLockInfo(){
+      const plan=plSel.value;
+      const f=S.planFreqs[plan]||"week";
+      fsel.value=f;
+      const P2=getPer();
+      const ps=f==="week"?P2.w:f==="month"?P2.mn:f==="quarter"?P2.q:P2.yr;
+      const today=ps[0];
+      // Энэ төлөвлөгөө хамгийн сүүлд хэзээ нээгдсэнийг тодорхойлно:
+      // 1) хамгийн сүүлд НЭЭГДСЭН (unlock хийсэн) огноо байвал тэрийг,
+      // 2) байхгүй бол энэ төлөвлөгөөгөөр хамгийн эрт ирсэн мэдээний огноог,
+      // 3) аль нь ч байхгүй бол "тодорхойгүй (анхны удаа)" гэж харуулна.
+      const pastLocks=S.lockedPeriods.filter(lp=>lp.plan===plan&&!lp.active).sort((a,b)=>(a.unlockedAt||a.lockedAt)>(b.unlockedAt||b.lockedAt)?1:-1);
+      const lastClosed=pastLocks.length?pastLocks[pastLocks.length-1]:null;
+      let openedLabel;
+      if(lastClosed&&lastClosed.unlockedAt)openedLabel=lastClosed.unlockedAt+" (өмнөх хаалт нээгдсэнээс хойш)";
+      else{
+        const myEntries=S.data.filter(d=>d.freq===f&&(d.plans?d.plans.includes(plan):(S.inds.filter(i=>i.freq===f&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim())).some(i=>d.values&&d.values[i.id]!==undefined&&d.values[i.id]!==null&&d.values[i.id]!=="")))).sort((a,b)=>a.date>b.date?1:-1);
+        openedLabel=myEntries.length?myEntries[0].date+" (эхний мэдээ ирсэн огноо)":"Тодорхойгүй (анхны удаа)";
+      }
+      info.innerHTML="📅 Нээгдсэн: <b style='color:var(--tx)'>"+openedLabel+"</b><br>🔒 Хаах өдөр: <b style='color:var(--tx)'>"+today+" (өнөөдөр)</b> — өдрөөр сонгох шаардлагагүй, автоматаар өнөөдрийг авна."+
+        (lastClosed?"<br><span style='color:var(--tx3)'>Өмнөх хаалт: "+lastClosed.period+" ("+lastClosed.lockedAt+")</span>":"");
+    }
+    plSel.onchange=fillLockInfo;fillLockInfo();
+  },50);
+  c.appendChild(lockCard);
+}
 function tArchive(c){
+  buildLockCard(c);
   // ===== ОДООГИЙН ХААЛТТАЙ ТӨЛӨВЛӨГӨӨНҮҮД (Нэгдсэн дүн-ээс шилжсэн) =====
   const locks=S.lockedPeriods.filter(lp=>lp.active);
   if(locks.length){
@@ -4475,14 +4405,14 @@ function buildCfg(c){
     toast("✅ "+fixed+" мэдээ нөхөгдлөө"+(skipped?" ("+skipped+" алгассан — ямар ч төлөвлөгөөнд тохирсонгүй)":""),"ts");
     buildCfg(c);
   };
-  c7.appendChild(bMig);c.appendChild(collapseCard(c7,false));
+  c7.appendChild(bMig);/* нэг удаагийн хэрэгсэл — ажлаа хийсэн тул дэлгэцэнд харуулахгүй */
   // Мэдээ цэвэрлэх
   const c6=mk("div","card");c6.innerHTML="<h2>🗑️ Тест мэдээ цэвэрлэх</h2>";
   const stats=mk("div");stats.style.cssText="background:var(--bg3);border-radius:6px;padding:12px;margin-bottom:14px;font-size:13px";
   stats.innerHTML="Нийт мэдээ: <b style='color:var(--bl2)'>"+S.data.length+"</b> &nbsp;|&nbsp; Нэгж: <b style='color:var(--gr)'>"+new Set(S.data.map(d=>d.unit)).size+"</b>";c6.appendChild(stats);
   const bClear=mk("button","btn bd_");bClear.textContent="🗑️ Бүх мэдээг цэвэрлэх";
   bClear.onclick=()=>{if(!confirm("Бүх "+S.data.length+" мэдээг устгах уу?"))return;S.data=[];try{localStorage.removeItem("sga_data");}catch{}buildCfg(c);toast("✅ Цэвэрлэгдлаа","ts");};
-  c6.appendChild(bClear);c.appendChild(collapseCard(c6,false));
+  c6.appendChild(bClear);/* зөвхөн энэ төхөөрөмжийн түр хуулбарыг цэвэрлэдэг тул төөрөгдүүлэхгүйн тулд харуулахгүй */
 }
 
 async function saveInds(){
@@ -5456,7 +5386,7 @@ function uProgHTML(pr,entries,me,periodsTxt,mine){
 
 // ---------- Админ: мэдээ ирүүлэлтийн хяналт — Firebase-д бодитоор хадгалагдсан бүх бичлэг ----------
 async function aAudit(w){
-  const re=()=>{w.innerHTML="";aAudit(w).then(()=>aW2M(w));};
+  const re=()=>{w.innerHTML="";aAudit(w);};
   const card=mk("div","card");w.appendChild(card);
   const units=S.units.filter(x=>!x.isAdmin&&!x.disabled);S._auU=S._auU||(units[0]||{}).code;
   card.innerHTML="<h2>🧾 Төлөвлөгөөний биелэлт ирүүлэлтийн хяналт</h2><p class='dlead' style='margin-bottom:12px'>Сонгосон нэгжийн Firebase-д <b>бодитоор хадгалагдсан</b> бүх мэдээ. Нэгж «илгээсэн» гэж хэлж байгаа ч энд байхгүй бол Ерөнхий газарт хүрээгүй гэсэн үг. 7 хоногийн мэдээ өдөр бүрээр тусдаа бичлэг болж хадгалагддаг.</p>";
