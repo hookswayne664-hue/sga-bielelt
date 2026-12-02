@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ШГА Биелэлт"><meta name="theme-color" content="#14244F"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
-<script>window.__bip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.__bip=e;document.querySelectorAll(".instbtn").forEach(b=>b.hidden=false);document.querySelectorAll(".instalt").forEach(b=>b.hidden=true);});addEventListener("appinstalled",()=>{window.__bip=null;document.querySelectorAll(".instbtn").forEach(b=>{b.hidden=false;b.disabled=true;b.textContent="✅ Суулгалаа — утасныхаа дэлгэцээс нээнэ үү";});});if("serviceWorker"in navigator&&/^https?:/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+<script>/* Туршилтын хувилбарын санах ойг жинхэнэ сайтынхаас тусгаарлана */if(/\/test\/?/.test(location.pathname)){try{const P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem;P.getItem=function(k){return g.call(this,"sgatest:"+k)};P.setItem=function(k,v){return st.call(this,"sgatest:"+k,v)};P.removeItem=function(k){return rm.call(this,"sgatest:"+k)};}catch(e){}}
+window.__bip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.__bip=e;document.querySelectorAll(".instbtn").forEach(b=>b.hidden=false);document.querySelectorAll(".instalt").forEach(b=>b.hidden=true);});addEventListener("appinstalled",()=>{window.__bip=null;document.querySelectorAll(".instbtn").forEach(b=>{b.hidden=false;b.disabled=true;b.textContent="✅ Суулгалаа — утасныхаа дэлгэцээс нээнэ үү";});});if("serviceWorker"in navigator&&/^https?:/.test(location.protocol)&&!/\/test\/?/.test(location.pathname))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 function sgaInstall(){const e=window.__bip;if(!e)return;e.prompt();e.userChoice.finally(()=>{window.__bip=null;});}</script>
 <title>ШГА · БИЕЛЭЛТ</title>
 <style>
@@ -485,6 +486,12 @@ function cycleTheme(){let t="";try{t=localStorage.getItem("sga_theme")||"";}catc
 </div>
 <div class="toast" id="tst"></div>
 <script>
+// ===== ТУРШИЛТЫН ГОРИМ =====
+// /test/ хаягаар нээхэд жинхэнэ мэдээг уншиж харуулна, харин санд юу ч бичихгүй, Telegram, Google Sheets руу юу ч илгээхгүй.
+const SGA_TEST=/\/test\/?/.test(location.pathname);
+let _testNoted=0;
+function testBlock(){if(!SGA_TEST)return false;if(Date.now()-_testNoted>4000){_testNoted=Date.now();try{toast("🧪 Туршилтын хувилбар: өөрчлөлт хадгалагдахгүй","ts");}catch{}}return true;}
+if(SGA_TEST){document.title="🧪 ТУРШИЛТ · "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 ТУРШИЛТЫН ХУВИЛБАР — энд хийсэн өөрчлөлт хадгалагдахгүй, нэгжүүдэд харагдахгүй";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#B45309;color:#fff;font:600 13px/1.3 Inter,sans-serif;text-align:center;padding:7px 10px;pointer-events:none";document.body.appendChild(b);});}
 const SU="https://script.google.com/macros/s/AKfycbyQiqM_tR91U163Xwn1NCCYTxq5zJrVNaydfDdVk-TpZFMCltHoKjXss_WApp9Bt_0/exec";
 const FC={apiKey:"AIzaSyDkxCrZG8aQ96mA02s72M3Pb7i23Nt2MW8",authDomain:"shga-bilelt.firebaseapp.com",databaseURL:"https://shga-bilelt-default-rtdb.firebaseio.com",projectId:"shga-bilelt"};
 let fbDB=null;
@@ -690,6 +697,7 @@ function getPer(){
 
 // ===== API =====
 async function api(action,params){
+  if(testBlock())return{ok:true};
   // Хуучин Apps Script нь зөвхөн нэвтэрсэн хэрэглэгчийн хүсэлтэд хариулна (Firebase ID token + нэгжийн код)
   let tk="";try{if(typeof _authMod!=="undefined"&&_authMod&&_authMod.auth.currentUser)tk=await _authMod.auth.currentUser.getIdToken();}catch{}
   const auth=u=>{if(tk){u.searchParams.set("idToken",tk);u.searchParams.set("uc",S.user?S.user.code:"");}};
@@ -727,7 +735,7 @@ async function initFB(){
       const{initializeApp}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js");
       const{getDatabase,ref,get,set,onValue,goOffline,goOnline}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js");
       const app=initializeApp(FC);window._fbApp=app;fbDB=getDatabase(app);
-      window._r=ref;window._get=get;window._set=set;window._onVal=onValue;window._goOff=()=>goOffline(fbDB);window._goOn=()=>goOnline(fbDB);if(window.fbConnWrap)fbConnWrap();
+      window._r=ref;window._get=get;window._set=SGA_TEST?async()=>{testBlock();}:set;window._onVal=onValue;window._goOff=()=>goOffline(fbDB);window._goOn=()=>goOnline(fbDB);if(window.fbConnWrap)fbConnWrap();
     };
     await Promise.race([l(),t]);
   }catch{fbDB=null;}
@@ -1192,6 +1200,7 @@ async function dbGet(path){const s=await window._get(window._r(fbDB,path));retur
 async function dbSet(path,v){await window._set(window._r(fbDB,path),v);}
 function effPwd(u){return S.pwds.hasOwnProperty(u.code)&&S.pwds[u.code]!==0&&S.pwds[u.code]!==""?String(S.pwds[u.code]):String(u.pwd||"");}
 async function createUnitAuth(u,pwd){
+  if(testBlock())throw new Error("туршилтын хувилбар");
   const A=await authMod();const prev=(await dbGet("config/login/"+u.code+"/_unit"))||{};
   let rev=prev.email?(prev.rev||0)+1:0,cr=null,email="";
   for(let t=0;t<6&&!cr;t++){email=uEmail(u.code,rev);try{cr=await A.create(A.sec,email,uPw(pwd));}catch(e){if(/email-already-in-use/.test(e&&e.code||""))rev++;else throw e;}}
@@ -1223,6 +1232,7 @@ function myPwModal(){
     const a=bx.querySelector("#mp1").value,b=bx.querySelector("#mp2").value,e=bx.querySelector("#mpE");e.textContent="";
     if(a.length<6){e.textContent="6-аас доошгүй тэмдэгт оруулна уу.";return;}
     if(a!==b){e.textContent="Хоёр нууц үг таарахгүй байна.";return;}
+    if(testBlock()){ov.remove();return;}
     try{await _authMod.updatePassword(_authMod.auth.currentUser,S.user&&S.user.person?a:uPw(a));ov.remove();toast("✅ Нууц үг солигдлоо","ts");}
     catch(x){e.textContent=/recent-login/.test(x&&x.code||"")?"Аюулгүй байдлын үүднээс гараад дахин нэвтэрсний дараа солино уу.":"Хадгалж чадсангүй: "+(x&&x.code||x);}
   };
@@ -2183,6 +2193,7 @@ async function submitUnitDist(plan,period,pInds,dm){
 // Сервер дээрх тухайн нэгжийн entry-г уншиж, өөр төхөөрөмжөөс илгээсэн бусад төлөвлөгөөний утгыг дарж устгахгүйн тулд нэгтгэнэ.
 // Firebase руу бичээд буцааж уншиж баталгаажуулна — хүрээгүй бол false
 async function fbSaveEntry(entry,plans){
+  if(testBlock())return true;
   if(!fbDB||!window._set)return false;
   const path="data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_");
   try{await Promise.race([window._set(window._r(fbDB,path),entry),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),20000))]);
@@ -4061,6 +4072,7 @@ async function saveActivePlans(){
 async function savePlans(){
   try{localStorage.setItem("sga_plans",JSON.stringify(S.plans));}catch{}
   try{
+    if(testBlock())return;
     const u=SU+"?action=saveConfig&key=plans&value="+encodeURIComponent(JSON.stringify(S.plans));
     await fetch(u,{redirect:"follow"});
   }catch{}

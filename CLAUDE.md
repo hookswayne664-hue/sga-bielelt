@@ -22,5 +22,14 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - `ЗГ 2024-2028` and `2026-2030` are unused test plans (`UNUSED_PLANS`); hidden on the landing page.
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
+## Test site (always use before changing the live site)
+Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
+- `index.html` detects `/test/` (`SGA_TEST`): reads real data, but blocks every write (Firebase `_set`, Apps Script `api()`,
+  Telegram, Auth account/password changes), shows an orange banner, and keeps its own localStorage (`sgatest:` prefix).
+- Workflow: do work on branch `dev`. To publish a preview, on `main` run
+  `git show dev:index.html > /tmp/dev.html && python tools/build-test.py /tmp/dev.html test/index.html`, commit only `test/index.html`, push.
+  The owner checks the test URL; only after their OK merge `dev` into `main` (root `index.html` = live site) and rebuild `test/`.
+- Never remove the `SGA_TEST` guards.
+
 ## Local preview
 `python -m http.server 8765` in this folder, open http://localhost:8765. Do not log in with real accounts.
