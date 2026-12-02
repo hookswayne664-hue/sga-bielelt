@@ -44,7 +44,9 @@ h1,h2,h3,.ff{font-family:Montserrat,Inter,'Segoe UI',sans-serif}
 .brand{display:flex;align-items:center;gap:12px;color:var(--tx);text-decoration:none}
 .blogo{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#14B8A6,#3B82F6);box-shadow:0 6px 16px rgba(20,184,166,.35);flex:0 0 auto}
 .bname{display:flex;flex-direction:column;line-height:1.15}.bname b{font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:17px;letter-spacing:.04em}.bname span{font-size:12px;color:var(--tx2)}
-.lnav{display:flex;gap:28px;font-size:15px;font-weight:500}.lnav a{color:#334155;text-decoration:none}.lnav a:hover{color:var(--bl)}
+.lnav{display:flex;gap:28px;font-size:15px;font-weight:500}
+.lmlogin{display:none}
+@media(max-width:900px){.lmlogin{display:inline-flex;align-items:center;padding:9px 16px;border-radius:999px;background:#14244F;color:#fff!important;font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}}.lnav a{color:#334155;text-decoration:none}.lnav a:hover{color:var(--bl)}
 .lhero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:56px;align-items:center;padding:48px 0 80px}
 .lchip{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #99F6E4;color:#0F766E;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 4px 14px rgba(15,30,54,.06)}
 .live{width:8px;height:8px;border-radius:50%;background:#14B8A6;animation:pulse 2s infinite;display:inline-block}
@@ -414,6 +416,7 @@ function cycleTheme(){let t="";try{t=localStorage.getItem("sga_theme")||"";}catc
         <span class="bname"><b>ШГА · БИЕЛЭЛТ</b><span>Шийдвэр гүйцэтгэх алба</span></span>
       </a>
       <nav class="lnav" aria-label="Үндсэн цэс"><a href="#lfeat">Боломжууд</a><a href="#lhow">Хэрхэн ажилладаг</a><a href="#linst">📱 Утсанд суулгах</a><a href="#lright">Нэвтрэх</a></nav>
+      <a class="lmlogin" href="#lright">Нэвтрэх →</a>
     </header>
     <section class="lhero">
       <div class="lleft">
@@ -422,7 +425,7 @@ function cycleTheme(){let t="";try{t=localStorage.getItem("sga_theme")||"";}catc
         <p class="llead rise d3">Төлөвлөгөө, биелэлт, судалгааны мэдээг нэг цонхноос бөглөж, нэг товчоор илгээнэ. Албаны бодит биелэлт, нэгж бүрийн хувь нэмэр — бүгд нэг дор.</p>
         <div class="lstats rise d4">
           <div><b style="color:#0F766E" data-count="31">0</b><span>газар, хэлтэс</span></div>
-          <div><b style="color:#1D4ED8" data-count="6" id="lsPlans">0</b><span>төлөвлөгөө, судалгаа</span></div>
+          <div><b style="color:#1D4ED8" data-count="8" id="lsPlans">0</b><span>төлөвлөгөө, судалгаа</span></div>
           <div><b style="color:#B45309" data-count="304">0</b><span>тойрог</span></div>
         </div>
       </div>
@@ -487,57 +490,57 @@ const FC={apiKey:"AIzaSyDkxCrZG8aQ96mA02s72M3Pb7i23Nt2MW8",authDomain:"shga-bile
 let fbDB=null;
 // ===== НЭГЖҮҮД =====
 const UNITS=[
-  {code:"ШГА00",name:"АДМИН",pwd:"admin2026",isAdmin:true},
-  {code:"ШГА01",name:"Нийслэлийн ШШГГ — Захиргаа",pwd:"sga2026"},
-  {code:"ШГА02",name:"Нийслэлийн ШШГГ — БЗД-1",pwd:"sga2026"},
-  {code:"ШГА03",name:"Нийслэлийн ШШГГ — БЗД-2",pwd:"sga2026"},
-  {code:"ШГА04",name:"Нийслэлийн ШШГГ — БЗД-3",pwd:"sga2026"},
-  {code:"ШГА05",name:"Нийслэлийн ШШГГ — СБД-1",pwd:"sga2026"},
-  {code:"ШГА06",name:"Нийслэлийн ШШГГ — СБД-2",pwd:"sga2026"},
-  {code:"ШГА07",name:"Нийслэлийн ШШГГ — БГД-1",pwd:"sga2026"},
-  {code:"ШГА08",name:"Нийслэлийн ШШГГ — БГД-2",pwd:"sga2026"},
-  {code:"ШГА09",name:"Нийслэлийн ШШГГ — ЧД",pwd:"sga2026"},
-  {code:"ШГА10",name:"Нийслэлийн ШШГГ — СХД-1",pwd:"sga2026"},
-  {code:"ШГА11",name:"Нийслэлийн ШШГГ — СХД-2",pwd:"sga2026"},
-  {code:"ШГА12",name:"Нийслэлийн ШШГГ — СХД-3",pwd:"sga2026"},
-  {code:"ШГА13",name:"Нийслэлийн ШШГГ — ХУД-1",pwd:"sga2026"},
-  {code:"ШГА14",name:"Нийслэлийн ШШГГ — ХУД-2",pwd:"sga2026"},
-  {code:"ШГА15",name:"Банкны төлбөр барагдуулах газар — Захиргаа",pwd:"sga2026"},
-  {code:"ШГА16",name:"Архангай аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА17",name:"Багануур дүүрэг дэх ШШГХ",pwd:"sga2026"},
-  {code:"ШГА18",name:"Баян-Өлгий аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА19",name:"Баянхонгор аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА20",name:"Булган аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА21",name:"Говь-Алтай аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА22",name:"Говьсүмбэр аймаг дахь ШШГГ-425",pwd:"sga2026"},
-  {code:"ШГА23",name:"Дархан-Уул аймаг дахь ШШГГ-445",pwd:"sga2026"},
-  {code:"ШГА24",name:"Дорноговь аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА25",name:"Дорнод аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА26",name:"Дундговь аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА27",name:"Завхан аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА28",name:"Замын-Үүд ШШГХ",pwd:"sga2026"},
-  {code:"ШГА29",name:"Мандал ШШГХ-413",pwd:"sga2026"},
-  {code:"ШГА30",name:"Налайх-Багахангай ШШГХ",pwd:"sga2026"},
-  {code:"ШГА31",name:"Орхон аймаг дахь ШШГГ-437",pwd:"sga2026"},
-  {code:"ШГА32",name:"Өвөрхангай аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА33",name:"Өмнөговь аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА34",name:"Сайхан ШШГХ",pwd:"sga2026"},
-  {code:"ШГА35",name:"Сүхбаатар аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА36",name:"Сэлэнгэ аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА37",name:"Тосонцэнгэл ШШГХ",pwd:"sga2026"},
-  {code:"ШГА38",name:"Төв аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА39",name:"Увс аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА40",name:"Ханбогд ШШГХ",pwd:"sga2026"},
-  {code:"ШГА41",name:"Хархорин ШШГХ-423",pwd:"sga2026"},
-  {code:"ШГА42",name:"Ховд аймаг дахь ШШГГ-457",pwd:"sga2026"},
-  {code:"ШГА43",name:"Хөвсгөл аймаг дахь ШШГГ",pwd:"sga2026"},
-  {code:"ШГА44",name:"Хэнтий аймаг дахь ШШГГ-419",pwd:"sga2026"},
-  {code:"ШГА45",name:"Банкны төлбөр барагдуулах газар — СБД",pwd:"sga2026"},
-  {code:"ШГА46",name:"Банкны төлбөр барагдуулах газар — ЧД",pwd:"sga2026"},
-  {code:"ШГА47",name:"Банкны төлбөр барагдуулах газар — ХУД",pwd:"sga2026"},
-  {code:"ШГА48",name:"Банкны төлбөр барагдуулах газар — СХД",pwd:"sga2026"},
-  {code:"ШГА49",name:"Банкны төлбөр барагдуулах газар — БГД",pwd:"sga2026"},
-  {code:"ШГА50",name:"Банкны төлбөр барагдуулах газар — БЗД",pwd:"sga2026"}
+  {code:"ШГА00",name:"АДМИН",isAdmin:true},
+  {code:"ШГА01",name:"Нийслэлийн ШШГГ — Захиргаа"},
+  {code:"ШГА02",name:"Нийслэлийн ШШГГ — БЗД-1"},
+  {code:"ШГА03",name:"Нийслэлийн ШШГГ — БЗД-2"},
+  {code:"ШГА04",name:"Нийслэлийн ШШГГ — БЗД-3"},
+  {code:"ШГА05",name:"Нийслэлийн ШШГГ — СБД-1"},
+  {code:"ШГА06",name:"Нийслэлийн ШШГГ — СБД-2"},
+  {code:"ШГА07",name:"Нийслэлийн ШШГГ — БГД-1"},
+  {code:"ШГА08",name:"Нийслэлийн ШШГГ — БГД-2"},
+  {code:"ШГА09",name:"Нийслэлийн ШШГГ — ЧД"},
+  {code:"ШГА10",name:"Нийслэлийн ШШГГ — СХД-1"},
+  {code:"ШГА11",name:"Нийслэлийн ШШГГ — СХД-2"},
+  {code:"ШГА12",name:"Нийслэлийн ШШГГ — СХД-3"},
+  {code:"ШГА13",name:"Нийслэлийн ШШГГ — ХУД-1"},
+  {code:"ШГА14",name:"Нийслэлийн ШШГГ — ХУД-2"},
+  {code:"ШГА15",name:"Банкны төлбөр барагдуулах газар — Захиргаа"},
+  {code:"ШГА16",name:"Архангай аймаг дахь ШШГГ"},
+  {code:"ШГА17",name:"Багануур дүүрэг дэх ШШГХ"},
+  {code:"ШГА18",name:"Баян-Өлгий аймаг дахь ШШГГ"},
+  {code:"ШГА19",name:"Баянхонгор аймаг дахь ШШГГ"},
+  {code:"ШГА20",name:"Булган аймаг дахь ШШГГ"},
+  {code:"ШГА21",name:"Говь-Алтай аймаг дахь ШШГГ"},
+  {code:"ШГА22",name:"Говьсүмбэр аймаг дахь ШШГГ-425"},
+  {code:"ШГА23",name:"Дархан-Уул аймаг дахь ШШГГ-445"},
+  {code:"ШГА24",name:"Дорноговь аймаг дахь ШШГГ"},
+  {code:"ШГА25",name:"Дорнод аймаг дахь ШШГГ"},
+  {code:"ШГА26",name:"Дундговь аймаг дахь ШШГГ"},
+  {code:"ШГА27",name:"Завхан аймаг дахь ШШГГ"},
+  {code:"ШГА28",name:"Замын-Үүд ШШГХ"},
+  {code:"ШГА29",name:"Мандал ШШГХ-413"},
+  {code:"ШГА30",name:"Налайх-Багахангай ШШГХ"},
+  {code:"ШГА31",name:"Орхон аймаг дахь ШШГГ-437"},
+  {code:"ШГА32",name:"Өвөрхангай аймаг дахь ШШГГ"},
+  {code:"ШГА33",name:"Өмнөговь аймаг дахь ШШГГ"},
+  {code:"ШГА34",name:"Сайхан ШШГХ"},
+  {code:"ШГА35",name:"Сүхбаатар аймаг дахь ШШГГ"},
+  {code:"ШГА36",name:"Сэлэнгэ аймаг дахь ШШГГ"},
+  {code:"ШГА37",name:"Тосонцэнгэл ШШГХ"},
+  {code:"ШГА38",name:"Төв аймаг дахь ШШГГ"},
+  {code:"ШГА39",name:"Увс аймаг дахь ШШГГ"},
+  {code:"ШГА40",name:"Ханбогд ШШГХ"},
+  {code:"ШГА41",name:"Хархорин ШШГХ-423"},
+  {code:"ШГА42",name:"Ховд аймаг дахь ШШГГ-457"},
+  {code:"ШГА43",name:"Хөвсгөл аймаг дахь ШШГГ"},
+  {code:"ШГА44",name:"Хэнтий аймаг дахь ШШГГ-419"},
+  {code:"ШГА45",name:"Банкны төлбөр барагдуулах газар — СБД"},
+  {code:"ШГА46",name:"Банкны төлбөр барагдуулах газар — ЧД"},
+  {code:"ШГА47",name:"Банкны төлбөр барагдуулах газар — ХУД"},
+  {code:"ШГА48",name:"Банкны төлбөр барагдуулах газар — СХД"},
+  {code:"ШГА49",name:"Банкны төлбөр барагдуулах газар — БГД"},
+  {code:"ШГА50",name:"Банкны төлбөр барагдуулах газар — БЗД"}
 ];
 const DINDS=[
   {id:"w1",name:"Барьцаа хөрөнгөөр дууссан ГББ (тоо)",type:"num",freq:"week",plans:["ХЗДХС 01"]},
@@ -735,7 +738,8 @@ async function loadSheetJS(){if(window.XLSX)return;await new Promise((res,rej)=>
 async function initLogin(){
   try{const ld=localStorage.getItem("sga_data");if(ld)S.data=JSON.parse(ld);}catch{}
   try{const lk=localStorage.getItem("sga_kpi");if(lk)S.kpi=JSON.parse(lk);}catch{}
-  try{const lp=localStorage.getItem("sga_p");if(lp)Object.assign(S.pwds,JSON.parse(lp));}catch{}
+  // Нууц үгийг хөтөч дээр хадгалахгүй: өмнөх хувилбарын үлдээсэн хуулбарыг устгана
+  try{localStorage.removeItem("sga_p");}catch{}
   try{const li=localStorage.getItem("sga_inds");if(li){const p=JSON.parse(li);if(p&&p.length)S.inds=p;}}catch{}
   try{const ll=localStorage.getItem("sga_locked");if(ll)S.lockedPeriods=JSON.parse(ll);}catch{}
   try{const lar=localStorage.getItem("sga_archives");if(lar)S.archives=JSON.parse(lar)||[];}catch{}
@@ -759,8 +763,6 @@ async function initLogin(){
   await initFB();
   if(fbDB&&window._get){
     S._openDB=await bootLoad();
-  } else {
-    try{const r=await api("getPasswords");if(r&&r.passwords){Object.entries(r.passwords).forEach(([k,v])=>{if(v!==0&&v!==null&&v!=="")S.pwds[k]=String(v);});try{localStorage.setItem("sga_p",JSON.stringify(S.pwds));}catch{}}}catch{}
   }
   fillLanding();document.getElementById("lB").textContent="Нэвтрэх →";
   document.getElementById("lB").disabled=false;
@@ -796,10 +798,6 @@ async function bootLoad(){
       if(spd&&spd.exists&&spd.exists()&&spd.val()){S.planDeadlines=spd.val();try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}}
       const skp=await window._get(window._r(fbDB,"config/kpi"));
       if(skp&&skp.exists&&skp.exists()&&skp.val()){S.kpi=skp.val();try{localStorage.setItem("sga_kpi",JSON.stringify(S.kpi));}catch{}}
-    }catch{}
-    try{
-      const sw=await window._get(window._r(fbDB,"passwords"));
-      if(sw&&sw.exists&&sw.exists()){Object.assign(S.pwds,sw.val());try{localStorage.setItem("sga_p",JSON.stringify(S.pwds));}catch{}}
     }catch{}
     try{
       const sl=await window._get(window._r(fbDB,"locked"));
@@ -913,11 +911,7 @@ async function doLogin(){
     const r=await unitSignIn(code,pwd);
     if(r==="many"){err.textContent="Олон удаа буруу оруулсан тул түр хүлээгээд дахин оролдоно уу.";return;}
     if(r===false){err.textContent="Нууц үг буруу!";return;}
-    if(r===null){
-      if(!S._openDB){err.textContent="Сервертэй холбогдож чадсангүй. Хуудсаа дахин ачаална уу.";return;}
-      const correctPwd=S.pwds.hasOwnProperty(code)&&S.pwds[code]!==0&&S.pwds[code]!==""?S.pwds[code]:u.pwd;
-      if(pwd!==String(correctPwd)){err.textContent="Нууц үг буруу!";return;}
-    }
+    if(r===null){err.textContent="Сервертэй холбогдож чадсангүй, эсвэл энэ нэгжийн эрх үүсээгүй байна. Хуудсаа дахин ачаалаад болохгүй бол Төлөвлөлт, дотоод ажлын хэлтэст хандана уу.";return;}
     if(!S._openDB){S._openDB=await bootLoad();}
   }finally{btn.disabled=false;btn.textContent=old;}
   enterApp(u);
@@ -1240,10 +1234,10 @@ async function secCard(c){
     const b=mk("button","btn bp");b.textContent="🔐 Үлдсэн "+left.length+" нэгжийг шилжүүлэх";card.appendChild(b);
     const log=mk("div");log.style.cssText="font-size:12.5px;color:#475569;margin-top:8px";card.appendChild(log);
     b.onclick=async()=>{b.disabled=true;let ok=0,bad=[];
-      for(const u of left){log.textContent="⏳ "+u.code+" ("+(ok+bad.length+1)+"/"+left.length+")";try{await createUnitAuth(u,effPwd(u));ok++;}catch(e){bad.push(u.code+": "+(e&&e.code||e&&e.message||e));}}
+      for(const u of left){log.textContent="⏳ "+u.code+" ("+(ok+bad.length+1)+"/"+left.length+")";try{const pw=effPwd(u);if(pw.length<6)throw new Error("нууц үг тохируулаагүй — доорх жагсаалтаас шинэ нууц үг оруулна уу");await createUnitAuth(u,pw);ok++;}catch(e){bad.push(u.code+": "+(e&&e.code||e&&e.message||e));}}
       if(S.user.isAdmin&&!(_authMod&&_authMod.auth.currentUser)){try{await unitSignIn(S.user.code,effPwd(S.user));}catch{}}
       updPwBtn();toast("✅ "+ok+" нэгж шилжлээ"+(bad.length?" · "+bad.length+" алдаа":""),bad.length?"te":"ts");
-      if(bad.length)console.error("[SGA migrate]",bad);
+      if(bad.length){console.error("[SGA migrate]",bad);alert("Шилжээгүй нэгжүүд:\n"+bad.join("\n"));}
       buildCfg(document.getElementById("MC"));};
   }
 }
@@ -1354,7 +1348,7 @@ function calForm(it){
     if(f==="week"){const o=mk("option");o.value="";o.textContent="Мэдээний огноогоор тодорхойлогдоно";rSel.appendChild(o);rSel.disabled=true;return;}
     rSel.disabled=false;const cur=it&&it.plan===pSel.value?it.period:"";const now=new Date();
     const def=f==="quarter"?now.getFullYear()+" оны "+Math.ceil((now.getMonth()+1)/3)+"-р улирал":f==="year"?now.getFullYear()+" оны жилийн эцэс":now.getFullYear()+" оны "+(now.getMonth()+1)+"-р сар";
-    calPeriods(f).forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;if(p===(cur||def))o.selected=true;rSel.appendChild(o);});};
+    calPeriods(f).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);if(p===(cur||def))o.selected=true;rSel.appendChild(o);});};
   pSel.onchange=fillR;fillR();
   bx.querySelector("#cfC").onclick=()=>ov.remove();
   bx.querySelector("#cfS").onclick=async()=>{
@@ -1591,12 +1585,14 @@ function pickUnits(title,sel,onSave){
 }
 const PLAN_COLORS=["#14B8A6","#3B82F6","#F59E0B","#8B5CF6","#F97316","#10B981","#EC4899","#64748B"];
 function planFreq(pl){if(S.planFreqs&&S.planFreqs[pl])return S.planFreqs[pl];const i=S.inds.find(x=>(x.plans||[]).includes(pl));return i?i.freq:"month";}
+// Төлөвлөгөөний нэрийг харуулахад: сан дахь түлхүүр (хуучин нэр) өөрчлөгдөхгүй, зөвхөн харагдах бичгийг засна
+function planLabel(p){return String(p).replace("Харааа","Хараа");}
 function fillLanding(){
   try{
     const plans=(S.activePlans&&S.activePlans.length?S.activePlans:S.plans)||[];
     const tk=document.getElementById("lTicker");
-    if(tk){const items=plans.map((p,i)=>"<span><i style='background:"+PLAN_COLORS[i%PLAN_COLORS.length]+"'></i><b>"+esc(p)+"</b> · "+esc(FREQ_MN[planFreq(p)]||"")+"</span>").join("");tk.innerHTML=items+items;}
-    const lp=document.getElementById("lsPlans");if(lp&&S.activePlans&&S.activePlans.length)lp.setAttribute("data-count",S.activePlans.length);
+    if(tk){const items=plans.map((p,i)=>"<span><i style='background:"+PLAN_COLORS[i%PLAN_COLORS.length]+"'></i><b>"+esc(planLabel(p))+"</b> · "+esc(FREQ_MN[planFreq(p)]||"")+"</span>").join("");tk.innerHTML=items+items;}
+    const lp=document.getElementById("lsPlans");if(lp&&plans.length)lp.setAttribute("data-count",plans.length);
     countUp(document.getElementById("LP"));
   }catch(e){}
 }
@@ -1829,7 +1825,7 @@ function planCollapse(sub,pl,headerCount,nq){
   const h3=sub.querySelector("h3");
   const head=mk("div","phead");head.setAttribute("role","button");head.tabIndex=0;
   head.innerHTML="<span class='pn'></span>"+(h3?h3.innerHTML.replace(esc(pl),"").replace(pl,""):"")+"<span class='pm'>· "+nq+" асуулт</span><span class='chev' aria-hidden='true'>▾</span>";
-  head.querySelector(".pn").textContent=pl;
+  head.querySelector(".pn").textContent=planLabel(pl);
   const body=mk("div","pbody");
   const kids=Array.from(sub.childNodes);
   kids.forEach((n,i)=>{if(n===h3)return;body.appendChild(n);});
@@ -1858,7 +1854,7 @@ function tData(c){
   const fr=mk("div","fr");
   const hasExisting=!S.user.isAdmin&&S.data.some(d=>d.unit===S.user.code&&d.period===dPer&&d.freq===dFreq);
   const fi1=mk("div","fi");fi1.innerHTML="<label>Тайлант хугацаа <span style='font-weight:400;color:var(--tx3)'>(хаагдаагүй төлөвлөгөөнд)</span></label>"+(hasExisting?"<div style='font-size:11px;color:var(--bl2);margin-top:2px'>✏️ Энэ бол таны өмнө илгээсэн мэдээ — засаад дахин илгээвэл шинэчлэгдэнэ</div>":"");
-  const sel=mk("select");ps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;if(p===dPer)o.selected=true;sel.appendChild(o);});
+  const sel=mk("select");ps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);if(p===dPer)o.selected=true;sel.appendChild(o);});
   sel.onchange=()=>{dPer=sel.value;renderTab("data");};fi1.appendChild(sel);fr.appendChild(fi1);
   const fi2=mk("div","fi");fi2.innerHTML="<label>Нэгж</label><input value='"+S.user.name+"' disabled>";fr.appendChild(fi2);
   card.appendChild(fr);
@@ -2170,7 +2166,7 @@ async function submitUnitDist(plan,period,pInds,dm){
     const miss=unitDists(code).filter(d=>!distFilled(S.dist[distKey(code,freq,period,d)],pInds)).map(d=>"№"+d);
     if(!confirm("Зөвхөн "+agg.filled+"/"+agg.total+" тойрог хадгалагдсан байна.\nБөглөөгүй: "+miss.join(", ")+"\n\nЭдгээрээс өмнө нэгжийн мэдээг илгээх үү? (Дараа нь тойргоо бөглөөд дахин илгээж болно)"))return;
   } else if(!confirm("Бүх "+agg.total+" тойргийн мэдээг нэгтгэж нэгжийн мэдээг илгээх үү?"))return;
-  await commitUnitPlan(plan,period,agg.values,true);
+  if(!(await commitUnitPlan(plan,period,agg.values,true))){renderTab("data");return;}
   toast("✅ Нэгжийн мэдээ илгээгдлээ ("+agg.filled+"/"+agg.total+" тойрог)","ts");
   renderTab("data");
 }
@@ -2203,9 +2199,10 @@ async function commitUnitPlan(plan,period,vals,hasAny){
   const mergedPlans=hasAny?Array.from(new Set([...prevPlans,plan])):prevPlans.filter(p=>p!==plan);
   const entry={unit:S.user.code,unitName:S.user.name,period,freq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
   if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-  if(!(await fbSaveEntry(entry,hasAny?[plan]:[])))fbFailMsg();
+  const ok=await fbSaveEntry(entry,hasAny?[plan]:[]);if(!ok)fbFailMsg();
   try{api("saveData",{data:JSON.stringify(entry)});}catch{}
   try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  return ok;
 }
 
 // Зөвхөн НЭГ төлөвлөгөөний талбаруудыг цуглуулж, тухайн периодын entry-д зөвхөн энэ
@@ -2333,7 +2330,7 @@ function tMyData(c){
     Object.keys(planGroups).forEach(plan=>{
       const its=planGroups[plan],lastD=its.reduce((m,x)=>x.e.date&&x.e.date>m?x.e.date:m,"");
       const sub=mk("details","mdet");sub.open=!!(S._mdOpen&&S._mdOpen[plan]);sub.ontoggle=()=>{S._mdOpen=S._mdOpen||{};S._mdOpen[plan]=sub.open;};
-      sub.innerHTML="<summary>📋 "+esc(plan)+"<span class='mmeta'>· "+its.length+" удаа илгээсэн"+(lastD?" · сүүлд: "+esc(String(lastD).slice(0,10)):"")+"</span><span class='mchev'>▾</span></summary>";
+      sub.innerHTML="<summary>📋 "+esc(planLabel(plan))+"<span class='mmeta'>· "+its.length+" удаа илгээсэн"+(lastD?" · сүүлд: "+esc(String(lastD).slice(0,10)):"")+"</span><span class='mchev'>▾</span></summary>";
       const subBody=mk("div","mbody");sub.appendChild(subBody);
       if(plan!=="(Ангилалгүй)"){
         const bAllEx=mk("button","btn bs");bAllEx.style.cssText="margin-bottom:8px;font-size:12px";
@@ -2534,7 +2531,7 @@ function tSummary(c){
     if(!plSel||!fsel||!info)return;
     const lockable=S.plans.filter(p=>!getPlanLock(p));
     if(!lockable.length){plSel.innerHTML="<option value=''>— Бүх төлөвлөгөө хаагдсан —</option>";info.textContent="";return;}
-    lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;plSel.appendChild(o);});
+    lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);plSel.appendChild(o);});
     function fillLockInfo(){
       const plan=plSel.value;
       const f=S.planFreqs[plan]||"week";
@@ -2583,7 +2580,7 @@ function tSummary(c){
     const uSel=document.getElementById("histUnit"),pSel=document.getElementById("histPlan");
     if(!uSel||!pSel)return;
     S.units.filter(u=>!u.isAdmin&&!u.disabled).forEach(u=>{const o=mk("option");o.value=u.code;o.textContent=u.code+" — "+u.name;uSel.appendChild(o);});
-    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;pSel.appendChild(o);});
+    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);pSel.appendChild(o);});
   },50);
   c.appendChild(histCard);
   // ===== АРХИВЛАХ КАРТ =====
@@ -2627,7 +2624,7 @@ function tSummary(c){
       if(!ni.value||ni.dataset.auto==="1")ni.value=p+(pl&&pl!=="__all__"?" — "+pl:"");ni.dataset.auto="1";
     }
     const allOpt=mk("option");allOpt.value="__all__";allOpt.textContent="— Бүх төлөвлөгөө —";aPlan.appendChild(allOpt);
-    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;aPlan.appendChild(o);});
+    S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);aPlan.appendChild(o);});
     aPlan.onchange=fillArchName;
     aPeriod.onchange=fillArchName;
     aFreq.onchange=()=>{fillArchPer();};
@@ -2646,19 +2643,19 @@ function tSummary(c){
   const fi1=mk("div","fi");fi1.innerHTML="<label>Эхлэх огноо</label>";
   const s1=mk("select");s1.id="sFrom";
   const of0=mk("option");of0.value="";of0.textContent="— Сонгоно уу —";s1.appendChild(of0);
-  sps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;s1.appendChild(o);});
+  sps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s1.appendChild(o);});
   s1.onchange=lSum;fi1.appendChild(s1);fr.appendChild(fi1);
   const fi2=mk("div","fi");fi2.innerHTML="<label>Дуусах огноо</label>";
   const s2=mk("select");s2.id="sTo";
   const ot0=mk("option");ot0.value="";ot0.textContent="— Сонгоно уу —";s2.appendChild(ot0);
-  sps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;s2.appendChild(o);});
+  sps.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s2.appendChild(o);});
   s2.onchange=lSum;fi2.appendChild(s2);fr.appendChild(fi2);
   card.appendChild(fr);
   const fr2=mk("div","fr");
   const fi3=mk("div","fi");fi3.innerHTML="<label>Шүүлт — Төлөвлөгөө / АД</label>";
   const s3=mk("select");s3.id="sPl";
   const o0=mk("option");o0.value="all";o0.textContent="— Бүх үзүүлэлт —";s3.appendChild(o0);
-  S.plans.filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;s3.appendChild(o);});
+  S.plans.filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s3.appendChild(o);});
   s3.onchange=lSum;fi3.appendChild(s3);fr2.appendChild(fi3);
   const fi4=mk("div","fi");fi4.innerHTML="<label>Бүлэг</label>";
   const s4=mk("select");s4.id="sGrp";
@@ -3048,7 +3045,7 @@ async function gAI(){
   try{
     const apiKey=localStorage.getItem("sga_ai_key")||"";
     if(!apiKey){out.innerHTML="<div class='aio'>⚠️ API түлхүүр үг тохируулаагүй. Тохиргоо → AI тохиргоо хэсэгт оруулна уу.</div>";return;}
-    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1500,messages:[{role:"user",content:prompt}]})});
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:1500,messages:[{role:"user",content:prompt}]})});
     const d=await r.json();
     if(d.error){out.innerHTML="<div class='aio'>⚠️ "+JSON.stringify(d.error)+"</div>";return;}
     aiTxt=(d.content?.[0]?.text||"").replace(/#{1,3}\s*/g,"").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/\*([^*]+)\*/g,"$1").replace(/^---+$/gm,"").trim();
@@ -3389,7 +3386,7 @@ function tArchive(c){
   const plansWithArchives=[...new Set(S.archives.filter(a=>a.plan&&a.plan!=="__all__").map(a=>a.plan))];
   const tfi=mk("div","fi");tfi.innerHTML="<label>Төлөвлөгөө</label>";
   const planSel=mk("select");planSel.id="trackPlan";
-  plansWithArchives.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;planSel.appendChild(o);});
+  plansWithArchives.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);planSel.appendChild(o);});
   tfi.appendChild(planSel);trackCard.appendChild(tfi);
   const trackRes=mk("div");trackRes.id="trackRes";trackRes.style.marginTop="12px";trackCard.appendChild(trackRes);
   planSel.onchange=()=>renderTrackMatrix(planSel.value);
@@ -3685,7 +3682,7 @@ function buildCfg(c){
   const cfgPlanFi=mk("div","fi");cfgPlanFi.innerHTML="<label>Төлөвлөгөө</label>";
   const cfgPlanSel=mk("select");cfgPlanSel.id="cfgPlan";
   const cfgAll=mk("option");cfgAll.value="all";cfgAll.textContent="— Бүх үзүүлэлт —";cfgPlanSel.appendChild(cfgAll);
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;cfgPlanSel.appendChild(o);});
+  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);cfgPlanSel.appendChild(o);});
   cfgPlanFi.appendChild(cfgPlanSel);cfgPlanFr.appendChild(cfgPlanFi);c1.appendChild(cfgPlanFr);
 
   const il=mk("div");il.style.cssText="max-height:400px;overflow-y:auto";
@@ -3717,7 +3714,7 @@ function buildCfg(c){
 
       const f4=mk("div","mfi");f4.innerHTML="<label>Төлөвлөгөөнүүд</label>";
       const sel4=mk("select");sel4.id="ei_p";sel4.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-      S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
+      S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
       f4.appendChild(sel4);
       box.appendChild(f4);
       const br=mk("div","brow");
@@ -3758,7 +3755,7 @@ function buildCfg(c){
   const fi1c=mk("div","fi");fi1c.innerHTML="<label>Хэлбэр</label><select id='niT'><option value='num'>Тоо</option><option value='money'>Мөнгөн дүн</option><option value='pct'>Хувь</option><option value='text'>Текст</option></select>";fr1b.appendChild(fi1c);
   const fi1d=mk("div","fi");fi1d.innerHTML="<label>Төлөвлөгөөнүүд</label>";
   const niPsel=mk("select");niPsel.id="niP";niPsel.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=p;niPsel.appendChild(o);});
+  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);niPsel.appendChild(o);});
   fi1d.appendChild(niPsel);fr1b.appendChild(fi1d);
   sub1.appendChild(fr1b);
   const fr1c=mk("div","fr");
@@ -3890,7 +3887,7 @@ function buildCfg(c){
   // Нууц үгийн удирдлага
   const c3=mk("div","card");c3.innerHTML="<h2>🔐 Нууц үгийн удирдлага</h2>";
   const frp=mk("div","fr");
-  const fip1=mk("div","fi");fip1.innerHTML="<label>Бүгдэд нэг нууц үг</label><input id='allPW' placeholder='sga2026'>";frp.appendChild(fip1);
+  const fip1=mk("div","fi");fip1.innerHTML="<label>Бүгдэд нэг нууц үг</label><input id='allPW' type='password' autocomplete='new-password' placeholder='Шинэ нууц үг'>";frp.appendChild(fip1);
   const fip2=mk("div","fi");fip2.style.cssText="display:flex;align-items:flex-end";
   const ball=mk("button","btn bw");ball.textContent="🔄 Бүгдэд солих";ball.onclick=sAllPW;fip2.appendChild(ball);frp.appendChild(fip2);c3.appendChild(frp);
   const pwList=mk("div");pwList.style.cssText="max-height:300px;overflow-y:auto";
@@ -3898,15 +3895,15 @@ function buildCfg(c){
     const row=mk("div","urow");
     const uc=mk("span","uc");uc.textContent=u.code;row.appendChild(uc);
     const un=mk("span","un");un.textContent=u.name;row.appendChild(un);
-    const pinp=mk("input","pi");pinp.id="pw_"+u.code;pinp.value=S.pwds[u.code]||u.pwd;row.appendChild(pinp);
+    const pinp=mk("input","pi");pinp.id="pw_"+u.code;pinp.type="password";pinp.autocomplete="new-password";pinp.placeholder="Шинэ нууц үг";row.appendChild(pinp);
     const bs=mk("button","btn bs");bs.textContent="💾";
     bs.onclick=(function(code){return async function(){
       const el=document.getElementById("pw_"+code);if(!el)return;
       const pwd=el.value.trim();if(!pwd)return toast("Хоосон","te");
-      S.pwds[code]=pwd;try{localStorage.setItem("sga_p",JSON.stringify(S.pwds));}catch{}
-      try{if(await setUnitPwd(code,pwd)){toast("✅ "+code+" шинэ нууц үг идэвхжлээ","ts");return;}}catch(e){toast("❌ "+(e&&e.code||e),"te");return;}
-      if(fbDB&&window._set){await window._set(window._r(fbDB,"passwords/"+code),pwd);}
-    toast("✅ "+code+" нууц үг хадгалагдлаа","ts");
+      if(pwd.length<6)return toast("6-аас доошгүй тэмдэгт оруулна уу","te");
+      S.pwds[code]=pwd;
+      try{if(await setUnitPwd(code,pwd)){el.value="";toast("✅ "+code+" шинэ нууц үг идэвхжлээ","ts");return;}}catch(e){toast("❌ "+(e&&e.code||e),"te");return;}
+      toast("⚠️ "+code+" нэгжийн эрх хамгаалалттай нэвтрэлт рүү шилжээгүй байна. «Сангийн хамгаалалт» хэсгээс шилжүүлнэ үү.","te");
     };})(u.code);row.appendChild(bs);pwList.appendChild(row);
   });c3.appendChild(pwList);
 
@@ -3924,15 +3921,14 @@ function buildCfg(c){
     bt.onclick=(function(unit){return function(){unit.disabled=!unit.disabled;buildCfg(c);};})(u);row.appendChild(bt);ul.appendChild(row);
   });c4.appendChild(ul);
   const sub4=mk("div","sub");sub4.style.marginTop="10px";
-  sub4.innerHTML="<h3>➕ Шинэ нэгж</h3><div class='fr'><div class='fi'><label>Нэр</label><input id='nuN' placeholder='Нэр'></div><div class='fi'><label>Нууц үг</label><input id='nuPW' value='sga2026'></div></div><div class='fr one'><div class='fi'><label>Код (хоосон бол автомат)</label><input id='nuC' placeholder='ШГА51...'></div></div>";
+  sub4.innerHTML="<h3>➕ Шинэ нэгж</h3><div class='fr'><div class='fi'><label>Нэр</label><input id='nuN' placeholder='Нэр'></div><div class='fi'><label>Нууц үг</label><input id='nuPW' type='password' autocomplete='new-password' placeholder='6-аас доошгүй тэмдэгт'></div></div><div class='fr one'><div class='fi'><label>Код (хоосон бол автомат)</label><input id='nuC' placeholder='ШГА51...'></div></div>";
   const b4=mk("button","btn bs");b4.textContent="➕ Нэмэх";
   b4.onclick=()=>{
     const n=document.getElementById("nuN").value.trim();if(!n)return toast("Нэр оруулна уу","te");
-    const pw=document.getElementById("nuPW").value.trim()||"sga2026";
+    const pw=document.getElementById("nuPW").value.trim();if(pw.length<6)return toast("Нууц үг 6-аас доошгүй тэмдэгт байна","te");
     let code=document.getElementById("nuC").value.trim();
     if(!code){const nums=S.units.map(u=>parseInt(u.code.replace("ШГА",""))||0);code="ШГА"+(Math.max(...nums)+1);}
-    S.units.push({code,name:n,pwd:pw});S.pwds[code]=pw;
-    try{localStorage.setItem("sga_p",JSON.stringify(S.pwds));}catch{}
+    S.units.push({code,name:n});S.pwds[code]=pw;
     buildCfg(c);toast("✅ "+code,"ts");
   };sub4.appendChild(b4);c4.appendChild(sub4);
   // Нэгж, нууц үг, шийдвэр гүйцэтгэгчдийн эрхийг нэг хэсэгт нэгтгэнэ
@@ -3955,7 +3951,10 @@ function buildCfg(c){
   inp5.value=localStorage.getItem("sga_ai_key")||"";fi5.appendChild(inp5);c5.appendChild(fi5);
   const bSave=mk("button","btn bs");bSave.style.marginTop="10px";bSave.textContent="💾 Хадгалах";
   bSave.onclick=()=>{const k=inp5.value.trim();if(!k)return toast("API түлхүүр үг оруулна уу","te");localStorage.setItem("sga_ai_key",k);toast("✅ Хадгалагдлаа","ts");};
-  c5.appendChild(bSave);c.appendChild(collapseCard(c5,false));
+  c5.appendChild(bSave);
+  const bDel=mk("button","btn bx");bDel.style.cssText="margin:10px 0 0 8px";bDel.textContent="🗑️ Түлхүүр устгах";
+  bDel.onclick=()=>{localStorage.removeItem("sga_ai_key");inp5.value="";toast("✅ Түлхүүр энэ төхөөрөмжөөс устлаа","ts");};c5.appendChild(bDel);
+  const n5=mk("div");n5.style.cssText="font-size:12px;color:var(--tx2);margin-top:8px";n5.textContent="Түлхүүр зөвхөн энэ хөтөч дээр хадгалагдана. Нийтийн компьютер дээр ашигласны дараа заавал устгана уу.";c5.appendChild(n5);c.appendChild(collapseCard(c5,false));c.appendChild(collapseCard(c5,false));
 
   // Хуучин мэдээнд "аль төлөвлөгөөгөөр илгээснийг" нь (plans талбар) нөхөх — НЭГ УДАА ажиллуулах багаж
   const c7=mk("div","card");c7.innerHTML="<h2>🔧 Хуучин мэдээний төлөвлөгөө холбоосыг нөхөх</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Шинэ мэдээ илгээх бүрд систем яг аль төлөвлөгөөгөөр илгээснийг нь тэмдэглэдэг боллоо. Гэхдээ ӨМНӨ илгээгдсэн хуучин мэдээнд энэ тэмдэглэгээ байхгүй тул, зарим тохиолдолд (хуваалцсан үзүүлэлттэй үед) Нэгдсэн дүн дээр буруу харагдаж болзошгүй. Энэ товч хуучин мэдээ бүрийг шалгаж, бөглөгдсөн утгаас нь аль төлөвлөгөөнд харьяалагдахыг тооцоолж бичнэ — тоо, утга огт өөрчлөгдөхгүй, зөвхөн тэмдэглэгээ л нэмэгдэнэ.</p>";
@@ -4067,19 +4066,12 @@ async function savePlanHints(){
 async function sAllPW(){
   const pwd=document.getElementById("allPW").value.trim();if(!pwd)return toast("Оруулна уу","te");
   if(!confirm("Бүх нэгжийн нууц үгийг '"+pwd+"' болгох уу? Тус тусдаа тохируулсан нууц үгүүд бүгд хувирна!"))return;
+  if(pwd.length<6)return toast("6-аас доошгүй тэмдэгт оруулна уу","te");
   S.units.filter(u=>!u.isAdmin).forEach(u=>{S.pwds[u.code]=pwd;});
-  try{localStorage.setItem("sga_p",JSON.stringify(S.pwds));}catch{}
-  // Firebase-д шууд хадгална
-  if(fbDB&&window._set){
-    try{
-      const all={};S.units.filter(u=>!u.isAdmin).forEach(u=>{all[u.code]=pwd;});
-      await window._set(window._r(fbDB,"passwords"),all);
-      for(const u of S.units.filter(u=>!u.isAdmin)){try{await setUnitPwd(u.code,pwd);}catch(e){console.error("[SGA pw]",u.code,e);}}
-      toast("✅ Бүгдийн нууц үг Firebase-д хадгалагдлаа: "+pwd,"ts");
-    }catch{toast("✅ Солигдлоо (локал): "+pwd,"ts");}
-  } else {
-    toast("✅ Солигдлоо (локал): "+pwd,"ts");
-  }
+  if(!(fbDB&&window._set))return toast("❌ Сантай холбогдоогүй байна","te");
+  let ok=0;const bad=[];
+  for(const u of S.units.filter(u=>!u.isAdmin)){try{if(await setUnitPwd(u.code,pwd))ok++;else bad.push(u.code);}catch(e){bad.push(u.code);console.error("[SGA pw]",u.code,e);}}
+  toast("✅ "+ok+" нэгжийн нууц үг солигдлоо"+(bad.length?" · Солигдоогүй: "+bad.join(", "):""),bad.length?"te":"ts");
   buildCfg(document.getElementById("MC"));
 }
 
