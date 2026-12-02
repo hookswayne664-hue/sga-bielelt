@@ -925,7 +925,7 @@ async function doLogin(){
   enterApp(u);
 }
 function enterApp(u){
-  S.user=u;setTimeout(()=>{try{bioOffer();}catch{}},2500);
+  S.user=u;setTimeout(()=>{try{obBadge();obFlush();distRetry();}catch{}},4000);setTimeout(()=>{try{bioOffer();}catch{}},2500);
   document.getElementById("LP").style.display="none";
   document.getElementById("AP").style.display="block";
   document.getElementById("nU").textContent=u.code+" · "+u.name+(u.person?" · "+u.person.name:"");
@@ -2167,7 +2167,7 @@ async function saveDistrict(plan,period,did,pInds){
     if(nxt!==undefined)distSel[code+"|"+plan]=nxt;
   }
   const agg=aggregateDist(code,freq,period,pInds);
-  if(!fbOk)toast("⚠️ Тойрог №"+did+" серверт хадгалагдсангүй (зөвхөн энэ компьютерт үлдлээ). Интернэтээ шалгаад дахин «хадгалах» дарна уу","te");
+  if(!fbOk){try{localStorage.setItem("sga_dist_dirty","1");}catch{}toast("⚠️ Тойрог №"+did+" одоохондоо серверт хүрсэнгүй. Энэ төхөөрөмжид хадгалагдсан тул интернэт орж ирэхэд автоматаар илгээгдэнэ","te");}
   else toast("💾 Тойрог №"+did+" хадгалагдлаа ("+agg.filled+"/"+agg.total+"). Бүгдийг нь хадгалаад «Нэгжийн мэдээг илгээх» дарна уу","ts");
   renderTab("data");
 }
@@ -2192,8 +2192,18 @@ async function submitUnitDist(plan,period,pInds,dm){
 // Нэгжийн entry-д нэг төлөвлөгөөний нэгтгэсэн утгыг бичнэ (subDataForPlan-тай ижил дүрэм)
 // Сервер дээрх тухайн нэгжийн entry-г уншиж, өөр төхөөрөмжөөс илгээсэн бусад төлөвлөгөөний утгыг дарж устгахгүйн тулд нэгтгэнэ.
 // Firebase руу бичээд буцааж уншиж баталгаажуулна — хүрээгүй бол false
-async function fbSaveEntry(entry,plans){
+async function fbSaveEntry(entry,plans,delta){
+  // Туршилтын хувилбар: интернэтгүй үед дарааллыг харуулахын тулд зөвхөн энэ төхөөрөмжид хадгална (сан руу бичихгүй)
+  if(SGA_TEST&&!navigator.onLine){if(delta)obAdd(entry,delta);return false;}
   if(testBlock())return true;
+  const _k=obPath(entry.unit,entry.freq,entry.period);
+  if(delta)obTrim(_k,Object.keys(delta.vals||{}));
+  const ok=await fbSaveEntryRaw(entry,plans);
+  if(!ok&&delta)obAdd(entry,delta);
+  if(ok)setTimeout(()=>obFlush(),500);
+  return ok;
+}
+async function fbSaveEntryRaw(entry,plans){
   if(!fbDB||!window._set)return false;
   const path="data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_");
   try{await Promise.race([window._set(window._r(fbDB,path),entry),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),20000))]);
@@ -2203,8 +2213,74 @@ async function fbSaveEntry(entry,plans){
   catch(e){console.error("[SGA fbSaveEntry] FAIL:",e);return false;}
 }
 // Админы тохиргоо серверт хадгалагдаагүй үед дэлгэцэнд мэдэгдэнэ
+// ===== ИЛГЭЭГДЭЭГҮЙ МЭДЭЭНИЙ ДАРААЛАЛ =====
+// Интернэт тасарсан үед нэгжийн оруулсан тоог энэ төхөөрөмжид хадгалж, интернэт орж ирэхэд автоматаар илгээнэ.
+// Зөвхөн хэрэглэгчийн шинээр оруулсан тоог (delta) хадгална: илгээхдээ серверийн хамгийн сүүлийн мэдээтэй нэгтгэх тул
+// өөр төхөөрөмжөөс оруулсан шинэ тоог дарж бичихгүй. Нэг үзүүлэлтийг дахин илгээвэл хуучин хүлээгдэж буй утга нь хасагдана.
+const OB_KEY="sga_outbox";
+function obLoad(){try{const a=JSON.parse(localStorage.getItem(OB_KEY)||"[]");return Array.isArray(a)?a:[];}catch{return[];}}
+function obSave(a){try{if(a.length)localStorage.setItem(OB_KEY,JSON.stringify(a));else localStorage.removeItem(OB_KEY);}catch{}obBadge();}
+function obPath(u,f,p){return u+"_"+f+"_"+String(p).replace(/[.\s]/g,"_");}
+function obTrim(k,ids){
+  if(!ids.length)return;const a=obLoad();let ch=false;
+  a.forEach(it=>{if(it.k!==k)return;ids.forEach(id=>{if(Object.prototype.hasOwnProperty.call(it.vals,id)){delete it.vals[id];ch=true;}});});
+  if(ch)obSave(a.filter(it=>Object.keys(it.vals).length||it.drop||(it.add&&it.add.length)));
+}
+function obAdd(entry,delta){
+  const a=obLoad(),k=obPath(entry.unit,entry.freq,entry.period),add=delta.add||[],drop=delta.drop||null;
+  const it=a.find(x=>x.k===k);
+  if(it){ // нэг мэдээг дахин хадгалбал нэг мөрт нэгтгэнэ (шинэ утга давамгайлна)
+    Object.assign(it.vals,delta.vals||{});
+    it.add=Array.from(new Set([...(it.add||[]).filter(p=>p!==drop),...add]));
+    it.drop=drop||(it.drop&&!add.includes(it.drop)?it.drop:null);it.t=Date.now();
+  }else a.push({k,unit:entry.unit,unitName:entry.unitName||"",freq:entry.freq,period:entry.period,vals:Object.assign({},delta.vals||{}),add,drop,t:Date.now()});
+  obSave(a);
+}
+let _obBusy=false;
+async function obFlush(manual){
+  if(_obBusy)return;
+  if(SGA_TEST){const me=S.user&&S.user.code,a=obLoad(),n=a.filter(it=>it.unit===me).length;if(n&&navigator.onLine){obSave(a.filter(it=>it.unit!==me));toast("✅ (Туршилт) Хүлээгдэж байсан "+n+" мэдээ илгээгдсэн гэж тооцлоо — жинхэнэ санд бичээгүй","ts");}else if(manual&&n)toast("⚠️ Интернэт алга байна","te");obBadge();return;}
+  const me=S.user&&S.user.code;if(!me||!fbDB||!window._get){obBadge();return;}
+  const mine=obLoad().filter(it=>it.unit===me);if(!mine.length){obBadge();return;}
+  _obBusy=true;let sent=0;
+  try{
+    for(const it of mine){
+      let srv;
+      try{srv=await Promise.race([dbGet("data/"+it.k),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),15000))]);}catch(e){break;}
+      const base=srv||{};
+      let plans=Array.from(new Set([...(base.plans||[]),...(it.add||[])]));if(it.drop)plans=plans.filter(p=>p!==it.drop);
+      const entry={unit:it.unit,unitName:it.unitName||base.unitName||"",period:it.period,freq:it.freq,values:Object.assign({},base.values||{},it.vals),plans,date:new Date().toLocaleString("mn-MN")};
+      if(!(await fbSaveEntryRaw(entry,it.add||[])))break;
+      const idx=S.data.findIndex(d=>d.unit===entry.unit&&d.period===entry.period&&d.freq===entry.freq);if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
+      try{api("saveData",{data:JSON.stringify(entry)});}catch{}
+      obSave(obLoad().filter(x=>!(x.t===it.t&&x.k===it.k)));sent++;
+    }
+  }finally{_obBusy=false;}
+  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  if(sent)toast("✅ Хүлээгдэж байсан "+sent+" мэдээ Ерөнхий газарт хүрлээ","ts");
+  else if(manual)toast("⚠️ Одоохондоо илгээж чадсангүй. Интернэт орж ирэхэд автоматаар илгээнэ.","te");
+  obBadge();
+}
+function obBadge(){
+  let b=document.getElementById("obPill");
+  const me=S.user&&S.user.code;const n=me?obLoad().filter(it=>it.unit===me).length:0;
+  if(!n){if(b)b.remove();return;}
+  if(!b){b=document.createElement("button");b.id="obPill";b.type="button";
+    b.style.cssText="position:fixed;left:12px;bottom:44px;z-index:9998;background:#B91C1C;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 13px Inter,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.2);cursor:pointer;max-width:calc(100vw - 24px)";
+    b.onclick=()=>{b.textContent="⏳ Илгээж байна...";obFlush(true);};document.body.appendChild(b);}
+  b.textContent="⏳ "+n+" мэдээ илгээгдээгүй хүлээгдэж байна — дарж дахин илгээх";
+}
+// Тойргийн мэдээ (өдрийн мэдээ) серверт хүрээгүй бол дахин оролдоно
+async function distRetry(){
+  if(SGA_TEST||!S.user||S.user.isAdmin)return;
+  let dirty=false;try{dirty=localStorage.getItem("sga_dist_dirty")==="1";}catch{}
+  if(!dirty)return;
+  try{const r=await syncDist();if(r&&r.ok){try{localStorage.removeItem("sga_dist_dirty");}catch{}toast("✅ Хүлээгдэж байсан тойргийн мэдээ серверт хадгалагдлаа","ts");}}catch(e){}
+}
+addEventListener("online",()=>setTimeout(()=>{obFlush();distRetry();},2000));
+setInterval(()=>{if(S.user&&obLoad().length)obFlush();distRetry();},60000);
 function saveFailMsg(e){console.error("[SGA save]",e);toast("⚠️ Өөрчлөлт серверт хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.","te");}
-function fbFailMsg(){toast("❌ Мэдээ Ерөнхий газарт ХҮРСЭНГҮЙ. Интернэтээ шалгаад «Илгээх» товчийг дахин дарна уу. Хуудсаа хаавал мэдээ алга болно.","te");}
+function fbFailMsg(){toast("❌ Мэдээ Ерөнхий газарт ХҮРСЭНГҮЙ. Мэдээ энэ төхөөрөмжид хадгалагдсан тул алга болохгүй: интернэт орж ирэхэд автоматаар илгээгдэнэ. Хуудсаа хааж болно, дараа нэвтрэхэд илгээнэ.","te");}
 async function withServer(local,unit,period,freq){
   let srv=null;
   if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data/"+unit+"_"+freq+"_"+period.replace(/[.\s]/g,"_")));if(s&&s.exists&&s.exists())srv=s.val();}catch(e){}}
@@ -2221,7 +2297,7 @@ async function commitUnitPlan(plan,period,vals,hasAny){
   const mergedPlans=hasAny?Array.from(new Set([...prevPlans,plan])):prevPlans.filter(p=>p!==plan);
   const entry={unit:S.user.code,unitName:S.user.name,period,freq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
   if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-  const ok=await fbSaveEntry(entry,hasAny?[plan]:[]);if(!ok)fbFailMsg();
+  const ok=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});if(!ok)fbFailMsg();
   try{api("saveData",{data:JSON.stringify(entry)});}catch{}
   try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
   return ok;
@@ -2244,7 +2320,7 @@ async function subDataForPlan(plan,period){
   const mergedPlans=hasAny?Array.from(new Set([...prevPlans,plan])):prevPlans.filter(p=>p!==plan);
   const entry={unit:S.user.code,unitName:S.user.name,period,freq:dFreq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
   if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-  const fbOk=await fbSaveEntry(entry,hasAny?[plan]:[]);
+  const fbOk=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});
   try{api("saveData",{data:JSON.stringify(entry)});}catch{}
   try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
   if(!fbOk)fbFailMsg();else if(!checkAllSent()){toast("✅ «"+plan+"» мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
@@ -2282,7 +2358,7 @@ async function subData(){
     const mergedPlans=Array.from(new Set([...(prev&&prev.plans||[]),...byPeriodPlans[period]]));
     const entry={unit:S.user.code,unitName:S.user.name,period,freq:dFreq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
     if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-    if(!(await fbSaveEntry(entry,[...byPeriodPlans[period]])))fbOkAll=false;
+    if(!(await fbSaveEntry(entry,[...byPeriodPlans[period]],{vals:byPeriod[period],add:[...byPeriodPlans[period]],drop:null})))fbOkAll=false;
     api("saveData",{data:JSON.stringify(entry)});
   }
   try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
