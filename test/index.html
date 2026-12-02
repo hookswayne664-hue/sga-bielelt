@@ -2810,6 +2810,7 @@ function tSummary(c){
   s4.onchange=lSum;fi4.appendChild(s4);fr2.appendChild(fi4);
   card.appendChild(fr2);
   const bWord=mk("button","btn bs");bWord.style.cssText="margin-bottom:12px;width:100%";bWord.textContent="📊 Excel татах";bWord.onclick=exportExcel;card.appendChild(bWord);
+  const bDocx=mk("button","btn bp");bDocx.style.cssText="margin-bottom:6px;width:100%";bDocx.textContent="📝 Word ноорог (албан хэлбэр)";bDocx.onclick=async()=>{bDocx.disabled=true;try{await exportWordDraft();}catch(e){console.error("[SGA word]",e);toast("Word ноорог гаргаж чадсангүй","te");}finally{bDocx.disabled=false;}};card.appendChild(bDocx);card.appendChild(signEditor());
   const sRes=mk("div");sRes.id="sRes";card.appendChild(sRes);
   c.appendChild(card);
   setTimeout(lSum,50);
@@ -3085,7 +3086,97 @@ function showUnitDetail(ucode,uname,filterPlan){
 }
 
 // ===== SUMMARY =====
-async function exportExcel(){
+// ===== WORD НООРОГ (албан бичгийн хэлбэрээр) =====
+// Нэгдсэн дүнгээс хэвтээ A4, Arial, дээд 3 / доод 1.5 / зүүн-баруун 2 см захтай ноорог гаргана.
+// Гарын үсгийн хэсгийн нэрсийг кодонд бичихгүй (код нийтэд нээлттэй): админ нэг удаа бөглөхөд энэ төхөөрөмжид хадгалагдана.
+async function loadDocxLib(){if(window.docx)return;await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+const SIGN_KEY="sga_sign";
+function signGet(){const d={chkPos:"ТӨЛӨВЛӨЛТ, ДОТООД АЖЛЫН\nХЭЛТСИЙН ДАРГА,",chkName:"",prepPos:"АХЛАХ МЭРГЭЖИЛТЭН,",prepName:""};try{return Object.assign(d,JSON.parse(localStorage.getItem(SIGN_KEY)||"{}"));}catch{return d;}}
+function signSet(v){try{localStorage.setItem(SIGN_KEY,JSON.stringify(v));}catch{}}
+function sumNum(v){const n=Number(String(v).replace(/,/g,""));return isFinite(n)?n:0;}
+function wordReportModel(X,today){
+  const plans=X.uniquePlans.map(plan=>{
+    const pInds=X.planGroups[plan],numInds=pInds.filter(i=>i.type!=="text"),txtInds=pInds.filter(i=>i.type==="text");
+    const vOf=(u,i)=>{const e=X.unitMap[u.code];return e&&e.values?e.values[i.id]:undefined;};
+    const sent=X.units.filter(u=>pInds.some(i=>hasVal(vOf(u,i))));
+    const notSent=X.units.filter(u=>!sent.includes(u));
+    const totals=numInds.map(i=>{const has=sent.filter(u=>hasVal(vOf(u,i)));return{ind:i,sum:has.reduce((a,u)=>a+sumNum(vOf(u,i)),0),cnt:has.length};});
+    const rows=sent.map(u=>({unit:u,vals:numInds.map(i=>vOf(u,i))}));
+    const notes=[];sent.forEach(u=>txtInds.forEach(i=>{const t=vOf(u,i);if(hasVal(t)&&String(t).trim())notes.push({unit:u,ind:i,text:String(t).trim()});}));
+    return{plan,numInds,totals,rows,sent,notSent,notes};
+  });
+  return{perLabel:X.perLabel,freqLabel:X.freqLabel,today,unitCount:X.units.length,plans};
+}
+function buildWordDoc(M,sign){
+  const D=window.docx,{Document,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,PageOrientation,TabStopType,Tab}=D;
+  const F="Arial",FULL=14570;
+  const num=v=>{const n=Number(String(v).replace(/,/g,""));return isFinite(n)?n.toLocaleString("en-US"):String(v);};
+  const val=(v,i)=>i.type==="text"?String(v):num(v);
+  const P=(text,o={})=>new Paragraph({alignment:o.align,indent:o.indent,keepNext:!!o.keep,keepLines:!!o.keep,spacing:{after:o.after===undefined?80:o.after},children:[new TextRun({text:String(text),font:F,size:o.size||22,bold:!!o.bold,color:o.color})]});
+  const cell=(text,o={})=>new TableCell({width:o.w?{size:o.w,type:WidthType.DXA}:undefined,shading:o.head?{fill:"D9E2F3"}:undefined,children:[new Paragraph({alignment:o.align||AlignmentType.LEFT,children:[new TextRun({text:String(text===undefined||text===null?"":text),font:F,size:o.size||18,bold:!!o.head})]})]});
+  const body=[];
+  body.push(P("НООРОГ — ШГА Биелэлт системээс автоматаар гаргав ("+M.today+"). Шалгах зүйл: тоо, дүгнэлт, хэллэг.",{color:"C00000",size:18}));
+  M.plans.forEach(pl=>{
+    if(!pl.sent.length)return;
+    body.push(P((planLabel(pl.plan)+" — "+M.perLabel+" мэдээний нэгтгэл").toUpperCase(),{align:AlignmentType.CENTER,bold:true,after:160}));
+    body.push(P("Мэдээ ирүүлсэн: "+pl.sent.length+" / "+M.unitCount+" нэгж. Давтамж: "+M.freqLabel+". Тасалбар огноо: "+M.today+".",{after:120}));
+    let sec=0;
+    if(pl.totals.length){
+      body.push(P((++sec)+". Нийт дүн",{bold:true}));
+      const W=[700,FULL-700-2400-2000,2400,2000];
+      body.push(new Table({width:{size:FULL,type:WidthType.DXA},columnWidths:W,rows:[new TableRow({tableHeader:true,children:[cell("Д/д",{head:1,w:W[0]}),cell("Үзүүлэлт",{head:1,w:W[1]}),cell("Нийт",{head:1,w:W[2]}),cell("Ирүүлсэн нэгж",{head:1,w:W[3]})]}),
+        ...pl.totals.map((t,k)=>new TableRow({children:[cell(k+1,{w:W[0],align:AlignmentType.CENTER}),cell(t.ind.name,{w:W[1]}),cell(t.cnt?val(t.sum,t.ind):"—",{w:W[2],align:AlignmentType.RIGHT}),cell(t.cnt,{w:W[3],align:AlignmentType.CENTER})]}))]}));
+      body.push(P("",{after:60}));
+    }
+    if(pl.rows.length&&pl.numInds.length){
+      body.push(P((++sec)+". Нэгжээр",{bold:true}));
+      for(let c0=0;c0<pl.numInds.length;c0+=7){
+        const cols=pl.numInds.slice(c0,c0+7),wU=4000,wC=Math.floor((FULL-wU-600)/cols.length),W=[600,wU,...cols.map(()=>wC)];
+        body.push(new Table({width:{size:FULL,type:WidthType.DXA},columnWidths:W,rows:[new TableRow({tableHeader:true,children:[cell("Д/д",{head:1,w:600}),cell("Нэгж",{head:1,w:wU}),...cols.map(i=>cell(i.name,{head:1,w:wC,size:16}))]}),
+          ...pl.rows.map((r,k)=>new TableRow({children:[cell(k+1,{w:600,align:AlignmentType.CENTER}),cell(r.unit.name,{w:wU}),...cols.map((i,ci)=>{const v=r.vals[c0+ci];return cell(hasVal(v)?val(v,i):"",{w:wC,align:AlignmentType.RIGHT});})]}))]}));
+        body.push(P("",{after:60}));
+      }
+    }
+    if(pl.notes.length){body.push(P((++sec)+". Нэгжүүдийн тайлбар",{bold:true}));pl.notes.forEach(n=>body.push(P(n.unit.name+": "+n.text,{indent:{left:360}})));}
+    if(pl.notSent.length)body.push(P("Мэдээ ирүүлээгүй ("+pl.notSent.length+"): "+pl.notSent.map(u=>u.name).join(", ")+".",{color:"C00000",after:200}));
+  });
+  const lines=s=>String(s||"").split("\n").map(x=>x.trim()).filter(Boolean);
+  const nameLine=(full,left,last)=>{const t=String(full||"").trim().split(/\s+/).filter(Boolean);const nm=t.length?t.pop():"[ЦОЛ, НЭР]";const rank=t.join(" ");
+    return new Paragraph({indent:{left},keepNext:!last,keepLines:true,tabStops:[{type:TabStopType.RIGHT,position:FULL-1400}],spacing:{after:0},children:[new TextRun({text:rank.toUpperCase(),font:F,size:22}),new TextRun({children:[new Tab(),nm.toUpperCase()],font:F,size:22})]});};
+  body.push(P("",{after:240,keep:1}));
+  body.push(P("ХЯНАСАН:",{indent:{left:720},after:0,keep:1}));
+  lines(sign.chkPos).forEach(l=>body.push(P(l,{indent:{left:1440},after:0,keep:1})));
+  body.push(nameLine(sign.chkName,1440,false));
+  body.push(P("",{after:0,keep:1}));
+  body.push(P("БОЛОВСРУУЛСАН:",{indent:{left:720},after:0,keep:1}));
+  lines(sign.prepPos).forEach(l=>body.push(P(l,{indent:{left:720},after:0,keep:1})));
+  body.push(nameLine(sign.prepName,720,true));
+  return new Document({styles:{default:{document:{run:{font:F,size:22}}}},sections:[{properties:{page:{size:{orientation:PageOrientation.LANDSCAPE},margin:{top:1701,bottom:850,left:1134,right:1134}}},children:body}]});
+}
+async function exportWordDraft(){
+  const X=summarySel();if(!X)return;
+  try{await loadDocxLib();}catch{return toast("Word сан ачаалагдсангүй — интернэтээ шалгана уу","te");}
+  const n=new Date(),td=n.getFullYear()+"."+String(n.getMonth()+1).padStart(2,"0")+"."+String(n.getDate()).padStart(2,"0");
+  const M=wordReportModel(X,td);
+  if(!M.plans.some(p=>p.sent.length))return toast("Сонгосон хугацаанд мэдээ алга","te");
+  const sign=signGet();
+  const blob=await window.docx.Packer.toBlob(buildWordDoc(M,sign));
+  const nm=("НООРОГ - "+(X.uniquePlans.length===1?planLabel(X.uniquePlans[0]):"ШГА нэгтгэл")+" "+X.perLabel+" "+td).replace(/[\\\/\?\*\[\]:~<>|"]/g," ").replace(/\s+/g," ")+".docx";
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},3000);
+  toast("📝 Word ноорог бэлэн боллоо","ts");
+  if(!sign.chkName||!sign.prepName)setTimeout(()=>toast("✍️ Гарын үсгийн нэрсийг «Word ноорог» товчны доорх «Гарын үсгийн мэдээлэл» хэсэгт нэг удаа бөглөнө үү","te"),3200);
+}
+function signEditor(){
+  const d=mk("details");d.style.cssText="margin:-4px 0 12px;font-size:13px";
+  const sm=mk("summary");sm.textContent="✍️ Word ноорогийн гарын үсгийн мэдээлэл (энэ төхөөрөмжид хадгалагдана)";sm.style.cssText="cursor:pointer;color:var(--tx2)";d.appendChild(sm);
+  const v=signGet();const box=mk("div");box.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px";
+  const fld=(lab,key,ta,ph)=>{const w=mk("div","fi");const l=mk("label");l.textContent=lab;w.appendChild(l);const x=mk(ta?"textarea":"input");x.value=v[key]||"";x.placeholder=ph||"";if(ta)x.rows=2;x.oninput=()=>{v[key]=x.value;signSet(v);};w.appendChild(x);box.appendChild(w);};
+  fld("Хянасан — албан тушаал","chkPos",true);fld("Хянасан — цол, нэр","chkName",false,"ДЭД ХУРАНДАА Э.НЭР");
+  fld("Боловсруулсан — албан тушаал","prepPos",true);fld("Боловсруулсан — цол, нэр","prepName",false,"ХОШУУЧ Б.НЭР");
+  d.appendChild(box);return d;
+}
+// «Нэгдсэн дүн»-гийн сонголтоор (хугацаа, төлөвлөгөө) нэгжүүдийн мэдээг нэгтгэнэ — Excel, Word хоёулаа ашиглана
+function summarySel(){
   const from=document.getElementById("sFrom")?.value;
   const to=document.getElementById("sTo")?.value;
   const planF=document.getElementById("sPl")?.value||"all";
@@ -3094,7 +3185,7 @@ async function exportExcel(){
   let sel=[];
   if(from&&to){const fi=sps.indexOf(from),ti=sps.indexOf(to);if(fi>=0&&ti>=0)sel=sps.slice(Math.min(fi,ti),Math.max(fi,ti)+1);else sel=sps.filter(p=>p===from||p===to);}
   else if(from)sel=[from];else if(to)sel=[to];
-  if(!sel.length){toast("Хугацаа сонгоно уу","te");return;}
+  if(!sel.length){toast("Хугацаа сонгоно уу","te");return null;}
   let inds=S.inds.filter(i=>i.freq===freq);
   if(planF!=="all")inds=inds.filter(i=>i.plans&&i.plans.some(pl=>pl&&pl.trim()===planF.trim()));
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
@@ -3116,6 +3207,11 @@ async function exportExcel(){
   const planGroups={};const planOrder=[];
   inds.forEach(ind=>{(ind.plans||["Бусад"]).forEach(p=>{if(!planGroups[p]){planGroups[p]=[];planOrder.push(p);}planGroups[p].push(ind);});});
   const uniquePlans=[...new Set(planOrder)];
+  return{freq,sel,inds,units,unitMap,perLabel,freqLabel,planGroups,uniquePlans};
+}
+async function exportExcel(){
+  const X=summarySel();if(!X)return;
+  const{freq,sel,units,unitMap,perLabel,freqLabel,planGroups,uniquePlans}=X;
   await loadSheetJS();
   const wb=XLSX.utils.book_new();
   uniquePlans.forEach(plan=>{
