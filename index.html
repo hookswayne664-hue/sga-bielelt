@@ -679,6 +679,41 @@ function fmtInput(el){const r=(el.value+"").replace(/[^0-9]/g,"");el.value=r?par
 function parseVal(v){return(v+"").replace(/,/g,"");}
 function mk(t,c){const e=document.createElement(t);if(c)e.className=c;return e;}
 function toast(m,c){try{if(c==="te")SND.play("err");}catch{}const t=document.getElementById("tst");t.textContent=m;t.className="toast show "+(c||"");clearTimeout(t._t);t._t=setTimeout(()=>{t.className="toast";},3000);}
+// ===== ОН СОНГОХ =====
+// Дэлгэцийн дээд хэсэгт «📅 Он» сонголт. Анхдагч нь тухайн он (1-р сарын 1-нд автоматаар шинэ он руу шилжинэ).
+// Архив, Жилийн бүртгэл, Нэгдсэн дүн, Биелэлт ирүүлэлт, нэгжийн «Манай нэгж … онд» хэсэг сонгосон оноор харагдана.
+function curYear(){return new Date().getFullYear();}
+function viewYear(){return S.viewYear||curYear();}
+function yrOf(s){const m=/(\d{4})/.exec(String(s||""));return m?+m[1]:null;}
+function archYear(a){return yrOf(a&&a.period)||yrOf(a&&a.date);}
+function dataYears(){
+  const ys=new Set([curYear()]);
+  (S.data||[]).forEach(e=>{const y=yrOf(e&&e.period);if(y&&y>=2020&&y<=curYear())ys.add(y);});
+  (S.archives||[]).forEach(a=>{const y=archYear(a);if(y&&y>=2020&&y<=curYear())ys.add(y);});
+  if(S.viewYear)ys.add(S.viewYear);
+  return [...ys].sort((a,b)=>b-a);
+}
+function yearSelector(){
+  const nav=document.querySelector(".navr");if(!nav)return;
+  let sel=document.getElementById("yrSel");
+  if(!sel){sel=document.createElement("select");sel.id="yrSel";sel.title="Харах он";sel.setAttribute("aria-label","Харах он");
+    sel.style.cssText="padding:5px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg2);color:var(--tx);font-weight:600;font-size:13px;cursor:pointer";
+    sel.onchange=()=>{const y=+sel.value;S.viewYear=y===curYear()?null:y;yearSelector();renderTab(S.tab);
+      if(S.viewYear)toast("📅 "+y+" оны мэдээг харж байна. Шинэ мэдээ оруулахад одоогийн он хэвээр","ts");};
+    nav.insertBefore(sel,nav.firstChild);}
+  sel.innerHTML="";dataYears().forEach(y=>{const o=document.createElement("option");o.value=y;o.textContent="📅 "+y+" он";if(y===viewYear())o.selected=true;sel.appendChild(o);});
+  sel.style.outline=S.viewYear?"2px solid #F59E0B":"";
+}
+// «Нэгдсэн дүн»-гийн хугацааны жагсаалт: сонгосон оны бүх үе (одоогийн он бол өнөөдөр хүртэл)
+function sumPeriods(freq){
+  const y=viewYear(),cy=curYear(),now=new Date();
+  if(freq==="month"){const last=y===cy?now.getMonth()+1:12;const o=[];for(let m=last;m>=1;m--)o.push(y+" оны "+m+"-р сар");return o;}
+  if(freq==="quarter"){const last=y===cy?Math.ceil((now.getMonth()+1)/3):4;const o=[];for(let q=last;q>=1;q--)o.push(y+" оны "+q+"-р улирал");return o;}
+  if(freq==="year")return[y+" оны жилийн эцэс"];
+  const ws=new Set();if(y===cy)getPer().w.forEach(w=>{if(yrOf(w)===y)ws.add(w);});
+  (S.data||[]).forEach(e=>{if(e&&e.freq==="week"&&yrOf(e.period)===y&&/^\d{4}\.\d{2}\.\d{2} 7 хоног$/.test(e.period))ws.add(e.period);});
+  return [...ws].sort((a,b)=>a<b?1:-1);
+}
 function getPer(){
   const n=new Date(),y=n.getFullYear(),m=n.getMonth()+1;
   const w=[],mn=[],q=[],yr=[];
@@ -925,7 +960,7 @@ async function doLogin(){
   enterApp(u);
 }
 function enterApp(u){
-  S.user=u;setTimeout(()=>{try{obBadge();obFlush();distRetry();}catch{}},4000);setTimeout(()=>{try{bioOffer();}catch{}},2500);
+  S.user=u;setTimeout(yearSelector,0);setTimeout(()=>{try{obBadge();obFlush();distRetry();}catch{}},4000);setTimeout(()=>{try{bioOffer();}catch{}},2500);
   document.getElementById("LP").style.display="none";
   document.getElementById("AP").style.display="block";
   document.getElementById("nU").textContent=u.code+" · "+u.name+(u.person?" · "+u.person.name:"");
@@ -2662,7 +2697,7 @@ function uBadge(n){const b=document.getElementById("tbadge");if(!b)return;b.text
 
 // ===== SUMMARY (Хяналт нэгтгэгдсэн) =====
 function tSummary(c){
-  const P=getPer(),sps=sFreq==="week"?P.w:sFreq==="month"?P.mn:sFreq==="quarter"?P.q:P.yr;
+  const sps=sumPeriods(sFreq);
   // ===== НЭГДСЭН ДҮНГИЙН ҮР ДҮН =====
   const card=mk("div","card");card.innerHTML="<h2>📊 Нэгдсэн дүн</h2>";
   const pt=mk("div","ptabs");
@@ -2711,8 +2746,8 @@ function lSum(){
   const el=document.getElementById("sRes");if(!el)return;
   if(!from&&!to){el.innerHTML="";return;}
   // Сонгосон хугацааны мужид орох period-ууд
-  const P=getPer();
-  const sps=sFreq==="week"?P.w:sFreq==="month"?P.mn:sFreq==="quarter"?P.q:P.yr;
+  
+  const sps=sumPeriods(sFreq);
   let selPeriods=[];
   if(from&&to){
     const fi=sps.indexOf(from),ti=sps.indexOf(to);
@@ -3309,7 +3344,7 @@ function summarySel(){
   const to=document.getElementById("sTo")?.value;
   const planF=document.getElementById("sPl")?.value||"all";
   const freq=sFreq;
-  const P=getPer();const sps=freq==="week"?P.w:freq==="month"?P.mn:freq==="quarter"?P.q:P.yr;
+  const sps=sumPeriods(freq);
   let sel=[];
   if(from&&to){const fi=sps.indexOf(from),ti=sps.indexOf(to);if(fi>=0&&ti>=0)sel=sps.slice(Math.min(fi,ti),Math.max(fi,ti)+1);else sel=sps.filter(p=>p===from||p===to);}
   else if(from)sel=[from];else if(to)sel=[to];
@@ -3795,11 +3830,11 @@ function tArchive(c){
   const fi=mk("div","fi fr one");fi.style.marginBottom="12px";fi.innerHTML="<label>Хайх</label>";
   const inp=mk("input");inp.placeholder="Хугацаа, төлөвлөгөө...";
   const archEl=mk("div");
-  inp.oninput=()=>renderArchList(archEl,S.archives.filter(a=>(a.plan+a.period+a.date).toLowerCase().includes(inp.value.toLowerCase())));
-  fi.appendChild(inp);card.appendChild(fi);card.appendChild(archEl);c.appendChild(card);renderArchList(archEl,S.archives);
+  inp.oninput=()=>renderArchList(archEl,S.archives.filter(a=>archYear(a)===viewYear()&&(a.plan+a.period+a.date).toLowerCase().includes(inp.value.toLowerCase())));
+  fi.appendChild(inp);card.appendChild(fi);card.appendChild(archEl);c.appendChild(card);renderArchList(archEl,S.archives.filter(a=>archYear(a)===viewYear()));
   // ===== ЖИЛИЙН БҮРТГЭЛ — төлөвлөгөө бүрийг нэгж тус бүр архивласан хугацаа тутамд илгээсэн эсэхийг +/− тэмдгээр харуулна =====
   const trackCard=mk("div","card");trackCard.innerHTML="<h2>📊 Жилийн бүртгэл — Илгээсэн эсэх</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Архивласан хугацаа тус бүрт аль нэгж илгээсэн (+) эсвэл илгээгээгүй (−) байгааг харуулна. Зөвхөн 🔒 хаагдсан (архивласан) хугацаанууд орно.</p>";
-  const plansWithArchives=[...new Set(S.archives.filter(a=>a.plan&&a.plan!=="__all__").map(a=>a.plan))];
+  const plansWithArchives=[...new Set(S.archives.filter(a=>archYear(a)===viewYear()&&a.plan&&a.plan!=="__all__").map(a=>a.plan))];
   const tfi=mk("div","fi");tfi.innerHTML="<label>Төлөвлөгөө</label>";
   const planSel=mk("select");planSel.id="trackPlan";
   plansWithArchives.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);planSel.appendChild(o);});
@@ -3813,7 +3848,7 @@ function tArchive(c){
 function renderTrackMatrix(plan){
   const el=document.getElementById("trackRes");if(!el)return;
   if(!plan){el.innerHTML="<div class='empty'>Архивласан мэдээ алга</div>";return;}
-  const archs=S.archives.filter(a=>a.plan===plan).sort((a,b)=>a.date>b.date?1:-1);
+  const archs=S.archives.filter(a=>a.plan===plan&&archYear(a)===viewYear()).sort((a,b)=>a.date>b.date?1:-1);
   if(!archs.length){el.innerHTML="<div class='empty'>Энэ төлөвлөгөөнд архивласан мэдээ алга</div>";return;}
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
   const hasFor=(a,ucode)=>{const ud=a.data&&a.data[ucode];return !!(ud&&ud.values&&Object.values(ud.values).some(v=>v!==undefined&&v!==null&&v!==""));};
@@ -5353,13 +5388,13 @@ function uPerIdx(f,s){let m;if(f==="month"&&(m=/(\d{4}) оны (\d+)-р сар/.
 function uPerLab(f,i){if(f==="month")return Math.floor(i/12)+" оны "+(i%12+1)+"-р сар";if(f==="quarter")return Math.floor(i/4)+" оны "+(i%4+1)+"-р улирал";return i+" оны жилийн эцэс";}
 function uPerShort(f,i){if(f==="month")return (i%12+1)+"-р сар";if(f==="quarter")return (i%4+1)+"-р улирал";return "Жил";}
 function uHist(pr,entries,me){
-  const yr=new Date().getFullYear(),has=e=>e.values&&Object.values(e.values).some(v=>v!==""&&v!=null);
+  const yr=viewYear(),past=yr<curYear(),carry=!past&&new Date().getMonth()<=1,has=e=>e.values&&Object.values(e.values).some(v=>v!==""&&v!=null);
   const rows=[];let need=0,got=0;const miss=[];
   pr.rows.filter(r=>r.elig.has(me)).forEach(r=>{const f=r.freq;
     if(!["month","quarter","year"].includes(f)){const ok=r.sent.has(me);need++;if(ok)got++;else miss.push({plan:r.plan,lab:r.period,cur:1});rows.push({plan:r.plan,f,cells:[{lab:r.period,s:r.period,ok,cur:1}]});return;}
-    const cur=uPerIdx(f,r.period);if(cur==null)return;
+    const cur=past?(f==='month'?yr*12+11:f==='quarter'?yr*4+3:yr):uPerIdx(f,r.period);if(cur==null)return;
     const pe=entries.filter(e=>e.freq===f&&(e.plans||[]).includes(r.plan)&&has(e));
-    const yrMin=f==="month"?yr*12:f==="quarter"?yr*4:yr;
+    const yrMin=(f==="month"?yr*12:f==="quarter"?yr*4:yr)-(carry?1:0); // 1-2-р сард өмнөх оны сүүлийн үе
     let first=cur;pe.forEach(e=>{const i=uPerIdx(f,e.period);if(i!=null&&i>=yrMin&&i<first)first=i;});
     const mine=new Set(pe.filter(e=>e.unit===me).map(e=>uPerIdx(f,e.period)));
     const cells=[];for(let i=first;i<=cur;i++){const ok=mine.has(i),isCur=i===cur;cells.push({lab:uPerLab(f,i),s:uPerShort(f,i),ok,cur:isCur});need++;if(ok)got++;else miss.push({plan:r.plan,lab:uPerLab(f,i),cur:isCur,i});}
@@ -5368,7 +5403,7 @@ function uHist(pr,entries,me){
   return {rows,need,got,miss};
 }
 function uProgHTML(pr,entries,me,periodsTxt,mine){
-  const H=uHist(pr,entries,me),pct=H.need?H.got/H.need*100:0,yr=new Date().getFullYear();
+  const H=uHist(pr,entries,me),pct=H.need?H.got/H.need*100:0,yr=viewYear();
   const old=H.miss.filter(m=>!m.cur),curM=H.miss.filter(m=>m.cur);
   let left="<div class='hcard' style='display:flex;flex-direction:column;gap:18px'><div style='display:flex;align-items:center;gap:22px;flex-wrap:wrap'>"+ringSVG(150,64,14,pct,pct>=90?"#14B8A6":pct>=60?"#3B82F6":"#F59E0B",String(H.got),H.need+" мэдээнээс")
     +"<div style='display:flex;flex-direction:column;gap:6px;flex:1 1 160px;min-width:0'><span style='font-family:Montserrat,Inter,sans-serif;font-size:18px;font-weight:800'>Манай нэгж "+yr+" онд</span><span style='font-size:14px;color:var(--tx2);line-height:1.5'>Ирүүлэх ёстой <b>"+H.need+"</b> мэдээнээс <b>"+H.got+"</b>-ийг ирүүлсэн."+(old.length?" Өмнөх хугацааны <b style='color:#B45309'>"+old.length+"</b> мэдээ ирүүлээгүй.":"")+(curM.length?" Энэ хугацаанд <b>"+curM.length+"</b> мэдээ ирүүлэх үлдсэн.":"")+"</span></div></div>";
@@ -5394,7 +5429,7 @@ async function aAudit(w){
   sel.onchange=()=>{S._auU=sel.value;re();};const xb=mk("button","btn bx");xb.textContent="⬇ Excel";ctl.appendChild(sel);ctl.appendChild(xb);card.appendChild(ctl);
   const body=mk("div");card.appendChild(body);body.innerHTML="<div class='dz'>⏳ Firebase-ээс уншиж байна...</div>";
   let all={},RC={};try{[all,RC]=await Promise.all([dbGet("data").then(x=>x||{}),dbGet("dreg/"+S._auU+"/sent").then(x=>x||{})]);}catch(e){body.innerHTML="<div class='dalert r'>Уншиж чадсангүй: "+esc(e&&e.message||e)+"</div>";return;}
-  const L=Object.entries(all).filter(([,e])=>e&&e.unit===S._auU).map(([k,e])=>Object.assign({_k:k},e));
+  const L=Object.entries(all).filter(([,e])=>e&&e.unit===S._auU&&yrOf(e.period)===viewYear()).map(([k,e])=>Object.assign({_k:k},e));
   const FN={week:"7 хоног",month:"Сар",quarter:"Улирал",year:"Жил"};
   const pd=s=>{const m=/(\d{4})\.(\d{2})\.(\d{2})/.exec(s||"");return m?m[1]+m[2]+m[3]:(s||"");};
   L.sort((a,b)=>((b.freq||"")+pd(b.period)).localeCompare((a.freq||"")+pd(a.period)));
