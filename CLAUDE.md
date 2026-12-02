@@ -27,6 +27,9 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - "31 газар, хэлтэс" is correct; the 50 login units include sub-departments and 2 administrations.
 - Plan names are DB keys. `Алсын Харааа-2050` is misspelled in data — fix display only via `planLabel()`.
 - `ЗГ 2024-2028` and `2026-2030` are unused test plans (`UNUSED_PLANS`); hidden on the landing page.
+- Years: never hardcode a year. Views that show history use `viewYear()` (header «📅 Он» select, default = current year,
+  rolls over on Jan 1); period lists for «Нэгдсэн дүн» come from `sumPeriods(freq)`; unit progress keeps the previous
+  year's last period visible in Jan–Feb. Data entry always uses the current periods (`getPer()`).
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
 ## Test site (always use before changing the live site)
