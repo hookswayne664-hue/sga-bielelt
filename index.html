@@ -924,6 +924,13 @@ function enterApp(u){
   const rb=document.getElementById("btnRefresh");if(rb)rb.style.display=u.isAdmin?"inline-block":"none";
   renderTabs();
   if(u.isAdmin){
+    // Хуучин, ил текстээр хадгалсан нууц үгийн жагсаалтыг (одоо ашиглагддаггүй) сангаас нэг удаа устгана
+    setTimeout(async()=>{
+      if(!(fbDB&&window._get&&window._set&&_authMod&&_authMod.auth.currentUser))return;
+      try{const sw=await window._get(window._r(fbDB,"passwords"));
+        if(sw&&sw.exists&&sw.exists()){await window._set(window._r(fbDB,"passwords"),null);toast("🔐 Хуучин нууц үгийн жагсаалт сангаас устгагдлаа","ts");}
+      }catch(e){console.warn("[SGA] old passwords cleanup:",e);}
+    },3000);
     setTimeout(loadAllData,1500);
     setInterval(loadAllData,30000);
     setTimeout(async()=>{
