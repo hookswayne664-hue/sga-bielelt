@@ -13,7 +13,14 @@ Owner does not read code. Decide the best option yourself, then report in short 
   DB is locked for anonymous users, so before login only localStorage caches are available.
 - Legacy Google Apps Script (`SU`) + Google Sheets still receive duplicate writes (`api("saveData")`). Left in place on purpose.
 - Intro: `intro*.mp4` / `intro5.m4a`, one picked at random per visit (intentional). Keep them compressed (x264 CRF ~31).
-- `tools/drive-backup.gs` — Drive backup script.
+- `tools/drive-backup.gs` — Drive backup script. NOTE: this repo copy is OUTDATED — it reads Firebase without auth,
+  which now returns 401. The deployed Apps Script (owner's Google account) works: verified 2026-12-02 that
+  `SGA_YYYY-MM-DD.json` (~10 MB) is written daily ~02:23 UB time into Drive «ШГА Биелэлт/Бүрэн хуулбар (өдөр бүр)»,
+  sheets «Нэгтгэл — бүх нэгж» and «Мэдээ — ШГА..» refresh ~02:26; all files PRIVATE. Daily copies kept 60 days,
+  every 1st-of-month copy kept forever. Check backups via the Google Drive connector (search title 'SGA_20').
+- Restore (only with the owner's explicit OK — it overwrites live data): pick the right `SGA_*.json`, Firebase console →
+  Realtime Database → ⋮ → Import JSON at the node to restore (prefer restoring a single node such as `data` or `config`,
+  never the root blindly). Backups made before 2026-12-02 still contain the obsolete `passwords` node — do not re-import it.
 
 ## Rules / facts
 - Never store or display passwords in plain text; no default passwords in source.
