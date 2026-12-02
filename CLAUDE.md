@@ -30,6 +30,9 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - Years: never hardcode a year. Views that show history use `viewYear()` (header «📅 Он» select, default = current year,
   rolls over on Jan 1); period lists for «Нэгдсэн дүн» come from `sumPeriods(freq)`; unit progress keeps the previous
   year's last period visible in Jan–Feb. Data entry always uses the current periods (`getPer()`).
+- «Албаны үзүүлэлт оруулах» can read the weekly ШГА танилцуулга .docx (`parseWeeklyReport`, regexes on fixed sentences;
+  reports live in D:\АЖИЛ\2026 АЖИЛ\04. Төлөвлөгөө, тайлан\7. 7 хоногийн төлөвлөгөө, тайлан\Саруултуяа\7 хоног).
+  Verified on all reports 2026.10.02–11.27. If the owner says a field turned red, update that regex and re-test on those files.
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
 ## Test site (always use before changing the live site)
