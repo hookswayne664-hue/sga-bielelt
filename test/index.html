@@ -1701,10 +1701,69 @@ const KPI_WK_DEF=["Шүүхэд хариуцагчаар татагдсан нэ
 function kpiObj(){const k=S.kpi||{};return{asOf:k.asOf||"",cats:KPI_CATS.map((n,i)=>Object.assign({name:n,done:"",all:"",money:""},(k.cats||[])[i]||{},{name:n})),prev:k.prev||null,weekly:{range:(k.weekly&&k.weekly.range)||"",items:KPI_WK_DEF.map((l,i)=>Object.assign({label:l,value:"",delta:""},((k.weekly&&k.weekly.items)||[])[i]||{}))}};}
 function num(v){const n=parseFloat(String(v==null?"":v).replace(/\s/g,"").replace(",","."));return isNaN(n)?null:n;}
 async function saveKpi(k){S.kpi=k;try{localStorage.setItem("sga_kpi",JSON.stringify(k));}catch{}if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/kpi"),k);toast("✅ Үзүүлэлт хадгалагдлаа","ts");}catch(e){toast("⚠️ Сервер рүү хадгалж чадсангүй","te");}}}
+// ===== 7 ХОНОГИЙН ТАЙЛАНГААС ТОО УНШИХ =====
+// ШГА-ны 7 хоногийн танилцуулга (.docx)-ын тогтмол өгүүлбэрүүдээс «Албаны үзүүлэлт»-ийн тоог олно.
+// Файл хөтөч дотор уншигдана, сервер рүү илгээгдэхгүй. Олдоогүй талбарыг хоосон үлдээнэ (админ гараар бөглөнө).
+function docxXmlToText(xml){
+  return String(xml).replace(/<\/w:p>/g,"\n").replace(/<w:tab\/>/g,"\t").replace(/<w:br\/>/g,"\n").replace(/<[^>]+>/g,"")
+    .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+}
+function wkNum(s){return s==null?"":String(s).replace(/[\s,](?=\d{3}\b)/g,"").replace(/\s/g,"");}
+function wkPct(s){return s==null?"":String(s).replace(",",".");}
+function parseWeeklyReport(t){
+  t=String(t).replace(/ /g," ");
+  const r={cats:[],weekly:[],found:{},asOf:"",range:"",totPct:"",totMoney:""};
+  const D="(\\d[\\d,]*)";
+  // 5 төрөл: «… нийт … N гүйцэтгэх баримт бичгийг биелүүлэхээс … M … бодитой биелүүлж … бодит биелэлт X хувь, мөнгөн дүн Y хувь»
+  ["Иргэний хэргийн","Эрүүгийн хэргийн","Захиргааны шийдвэр","Зөрчлийн шийдвэр","Бусад хэргийн"].forEach((p,i)=>{
+    const m=new RegExp(p+"[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг биелүүлэхээс[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг бодитой биелүүлж[^\\n]*?бодит биелэлт ([\\d.,]+) хув[^,]*,? мөнгөн дүн ([\\d.,]+) хув").exec(t);
+    r.cats[i]=m?{all:wkNum(m[1]),done:wkNum(m[2]),pct:wkPct(m[3]),money:wkPct(m[4])}:null;
+  });
+  // Хүүхдийн тэтгэлэг: «биелүүлбэл зохих N гүйцэтгэх хуудасны … биелүүлэхээс M гүйцэтгэх хуудасны … Бодит биелэлт X хувь, мөнгөн дүн Y хувь»
+  {const m=new RegExp("Хүүхдийн тэтгэлгийн биелүүлбэл зохих "+D+" гүйцэтгэх хуудасны[^\\n]*?биелүүлэхээс "+D+" гүйцэтгэх хуудасны[^\\n]*?[Бб]одит биелэлт ([\\d.,]+) хув[^,]*,? мөнгөн дүн ([\\d.,]+) хув").exec(t);
+   r.cats[5]=m?{all:wkNum(m[1]),done:wkNum(m[2]),pct:wkPct(m[3]),money:wkPct(m[4])}:null;}
+  {const m=/Нэгдсэн мэдээ:[^\n]*?бодит биелэлт ([\d.,]+) хувь,? мөнгөн дүнгийн биелэлт ([\d.,]+) хувь/.exec(t);if(m){r.totPct=wkPct(m[1]);r.totMoney=wkPct(m[2]);}}
+  const W=[
+    /Тухайн 7 хоногт[^\n]*?(\d+) нэхэмжлэлд ШШГБ-ыг шүүхэд хариуцагчаар/,
+    /хяналтад байгаа нэхэмжлэл[\s\S]{0,500}?нийт (\d+) нэхэмжлэл байна/,
+    /төлбөр төлөгчөөс(?: 7 хоногт)? (\d+) төлбөр төлөгчийн оршин суух хаягийг олж тогтоосон/,
+    /Өссөн дүнгээр[\s\S]{0,2500}?(\d+) төлбөр төлөгчийг 7-30 хоногийн баривчлах/,
+    /Шүүхээс (\d[\d,]*) гүйцэтгэх баримт бичиг шинээр нэмэгдсэн/
+  ];
+  r.weekly=W.map(re=>{const m=re.exec(t);return m?wkNum(m[1]):"";});
+  {const m=/(\d{4}) оны \d{1,2} (?:дүгээр|дугаар) сарын \d{1,2}-н[ыи]й? өдрийн байдлаар/.exec(t);if(m)r.asOf=m[0];}
+  // Танилцуулгын огноо (толгой хэсэгт) → 7 хоногийн хугацаа = тэр өдрөөс өмнөх 6 хоног
+  {const m=/(\d{4}) оны (\d{1,2}) (?:дүгээр|дугаар) сарын (\d{1,2})(?![\d-])/.exec(t);
+   if(m){const e=new Date(+m[1],+m[2]-1,+m[3]),s=new Date(e);s.setDate(e.getDate()-6);const p=n=>String(n).padStart(2,"0");
+     r.range=s.getFullYear()+"."+p(s.getMonth()+1)+"."+p(s.getDate())+"–"+p(e.getMonth()+1)+"."+p(e.getDate());}}
+  return r;
+}
+async function loadJSZip(){if(window.JSZip)return;await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+// Тайлангийн файлыг уншиж «Албаны үзүүлэлт оруулах» цонхны талбаруудыг бөглөнө (хадгалахгүй — админ шалгаад «Хадгалах» дарна)
+async function kpiFromReport(ov,file,extra){
+  const st=ov.querySelector("#k_rep_st");st.textContent="⏳ Уншиж байна...";st.style.color="var(--tx2)";
+  let r;
+  try{await loadJSZip();const z=await JSZip.loadAsync(file);const x=await z.file("word/document.xml").async("string");r=parseWeeklyReport(docxXmlToText(x));}
+  catch(e){st.textContent="❌ Файлыг уншиж чадсангүй. 7 хоногийн танилцуулгын Word (.docx) файл сонгоно уу.";st.style.color="#B91C1C";return;}
+  const old=kpiObj();let ok=0,miss=[];
+  const put=(id,v,label)=>{const el=ov.querySelector("#"+id);if(!el)return;
+    if(v!==""&&v!=null){el.value=v;el.style.background="#ECFDF5";el.style.borderColor="#10B981";ok++;}
+    else{el.style.background="#FEF2F2";el.style.borderColor="#EF4444";miss.push(label);}};
+  put("k_asof",r.asOf,"Байдлын огноо");
+  KPI_CATS.forEach((n,i)=>{const c=r.cats[i]||{};put("k_d"+i,c.done,n+" — дууссан");put("k_a"+i,c.all,n+" — нийт");put("k_m"+i,c.money,n+" — мөнгөн дүн");});
+  put("k_wr",r.range,"7 хоногийн хугацаа");
+  KPI_WK_DEF.forEach((l,i)=>{const v=r.weekly[i];put("k_wv"+i,v,l);
+    const pv=num(((old.weekly||{}).items||[])[i]&&old.weekly.items[i].value),nv=num(v);
+    const dEl=ov.querySelector("#k_wd"+i);if(dEl&&nv!=null&&pv!=null){const d=nv-pv;dEl.value=d>0?"+"+d:d<0?"−"+Math.abs(d):"0";}});
+  extra.pct=r.cats.map(c=>c?c.pct:"");extra.totPct=r.totPct;extra.totMoney=r.totMoney;
+  st.innerHTML="✅ "+ok+" талбар бөглөгдлөө (ногоон)."+(miss.length?" <b style='color:#B91C1C'>Олдоогүй: "+esc(miss.join(", "))+"</b> — гараар бөглөнө үү.":"")+" Шалгаад «Хадгалах» дарна уу.";
+  st.style.color="var(--tx)";
+}
 function kpiEditor(){
   const k=kpiObj();
   const ov=mk("div","modal-overlay");const bx=mk("div","modal-box");bx.style.width="760px";ov.appendChild(bx);
   let h="<h3>Албаны үзүүлэлт оруулах</h3>";
+  h+="<div style='background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 12px;margin-bottom:12px'><label class='btn bp' style='display:inline-block;cursor:pointer;margin:0'>📄 7 хоногийн тайлангаас уншуулах<input type='file' id='k_rep' accept='.docx' style='display:none'></label><div id='k_rep_st' style='font-size:12.5px;margin-top:6px;color:var(--tx2)'>Танилцуулгын Word файлыг сонгоход доорх тоонууд автоматаар бөглөгдөнө. Файл энэ компьютерт уншигдана, хаашаа ч илгээгдэхгүй.</div></div>";
   h+="<div class='mfi'><label>Байдлын огноо (жишээ нь: 2026 оны 10 дугаар сарын байдлаар)</label><input id='k_asof' value='"+esc(k.asOf)+"'></div>";
   h+="<div style='font-weight:700;margin:6px 0 8px'>Бодит биелэлт, 6 төрлөөр</div>";
   k.cats.forEach((c,i)=>{h+="<div class='kedit' style='margin-bottom:8px'><div style='font-weight:600;font-size:13px;padding-bottom:8px'>"+esc(c.name)+"</div>"
@@ -1715,11 +1774,12 @@ function kpiEditor(){
   k.weekly.items.forEach((w,i)=>{h+="<div style='display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-bottom:6px'><input id='k_wl"+i+"' value='"+esc(w.label)+"' style='padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit'><input id='k_wv"+i+"' placeholder='Тоо' value='"+esc(w.value)+"' style='padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit'><input id='k_wd"+i+"' placeholder='▲ 6,2%' value='"+esc(w.delta)+"' style='padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-family:inherit'></div>";});
   h+="<div class='brow' style='justify-content:flex-end'><button class='btn bx' id='k_cancel'>Болих</button><button class='btn bp' id='k_save'>Хадгалах</button></div>";
   bx.innerHTML=h;document.body.appendChild(ov);
+  const extra={};ov.querySelector("#k_rep").onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)kpiFromReport(ov,f,extra);e.target.value="";};
   ov.querySelector("#k_cancel").onclick=()=>ov.remove();
   ov.querySelector("#k_save").onclick=async()=>{
     const g=id=>(ov.querySelector("#"+id).value||"").trim();
     const old=kpiObj();
-    const nk={asOf:g("k_asof"),cats:KPI_CATS.map((n,i)=>({name:n,done:g("k_d"+i),all:g("k_a"+i),money:g("k_m"+i),pct:((old.cats||[])[i]||{}).pct||""})),totPct:(S.kpi||{}).totPct||"",totMoney:(S.kpi||{}).totMoney||"",
+    const nk={asOf:g("k_asof"),cats:KPI_CATS.map((n,i)=>({name:n,done:g("k_d"+i),all:g("k_a"+i),money:g("k_m"+i),pct:extra.pct?(extra.pct[i]||""):(((old.cats||[])[i]||{}).pct||"")})),totPct:extra.pct?(extra.totPct||""):((S.kpi||{}).totPct||""),totMoney:extra.pct?(extra.totMoney||""):((S.kpi||{}).totMoney||""),
       weekly:{range:g("k_wr"),items:KPI_WK_DEF.map((l,i)=>({label:g("k_wl"+i)||l,value:g("k_wv"+i),delta:g("k_wd"+i)}))},updated:new Date().toISOString()};
     const changed=JSON.stringify(old.cats)!==JSON.stringify(nk.cats);
     nk.prev=changed&&old.cats.some(c=>num(c.done)!=null)?old.cats:(old.prev||null);
