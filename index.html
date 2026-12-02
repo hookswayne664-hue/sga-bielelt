@@ -1983,11 +1983,11 @@ function tData(c){
     if(!entryCache[period])entryCache[period]=S.data.find(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq)||{values:{}};
     return entryCache[period];
   }
-  function mkIndInput(i,entry,ig,locked){
+  function mkIndInput(i,entry,ig,locked,period){
     const fi=mk("div","fi");const lbl=mk("label");lbl.textContent=i.name;fi.appendChild(lbl);
     const val=(entry.values||{})[i.id]||"";
     if(i.type==="text"){const ta=mk("textarea");ta.id="v_"+i.id;ta.value=val;ta.maxLength=1000;if(locked)ta.disabled=true;fi.appendChild(ta);}
-    else{const inp=mk("input");inp.type="text";inp.id="v_"+i.id;inp.style.textAlign="right";inp.placeholder="0";inp.value=val?fN(val):"";inp.oninput=()=>fmtInput(inp);if(locked)inp.disabled=true;fi.appendChild(inp);}
+    else{const inp=mk("input");inp.type="text";inp.id="v_"+i.id;inp.style.textAlign="right";inp.placeholder="0";inp.value=val?fN(val):"";inp.oninput=()=>fmtInput(inp);if(locked)inp.disabled=true;fi.appendChild(inp);if(period&&!locked){inp.addEventListener("change",()=>numCheckField(i,inp,period));if(inp.value)setTimeout(()=>numCheckField(i,inp,period),300);}}
     ig.appendChild(fi);
   }
   let allGroupsLocked=true;
@@ -2019,10 +2019,10 @@ function tData(c){
       sgOrder.forEach(sg=>{
         const sgDiv=mk("div");sgDiv.style.cssText="margin-bottom:12px";
         const sgHdr=mk("div");sgHdr.style.cssText="font-size:11px;font-weight:600;color:var(--tx2);margin-bottom:8px;margin-top:4px;padding:3px 8px;border-left:3px solid var(--bl);background:rgba(31,111,235,.07);border-radius:0 4px 4px 0";sgHdr.textContent=sg;sgDiv.appendChild(sgHdr);
-        const ig=mk("div","ig");subgroups[sg].forEach(i=>mkIndInput(i,entry,ig,isLocked));sgDiv.appendChild(ig);sub.appendChild(sgDiv);
+        const ig=mk("div","ig");subgroups[sg].forEach(i=>mkIndInput(i,entry,ig,isLocked,grpPeriod));sgDiv.appendChild(ig);sub.appendChild(sgDiv);
       });
     } else {
-      const ig=mk("div","ig");pInds.forEach(i=>mkIndInput(i,entry,ig,isLocked));sub.appendChild(ig);
+      const ig=mk("div","ig");pInds.forEach(i=>mkIndInput(i,entry,ig,isLocked,grpPeriod));sub.appendChild(ig);
     }
     // Төлөвлөгөө БҮР ӨӨРИЙН ГЭСЭН тусдаа "Илгээх" товчтой — нэг товч бүх төлөвлөгөөг нэгэн зэрэг
     // "илгээгдсэн" болгодог байсныг засав. Аль нэгийг илгээгээд нөгөөг хоосон орхивол,
@@ -2180,6 +2180,7 @@ async function submitUnitDist(plan,period,pInds,dm){
   try{const r=await syncDist();if(!r.ok){toast("⚠️ Тойргийн мэдээг серверт хадгалж чадсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return;}}catch(e){toast("⚠️ Серверээс тойргийн мэдээг уншиж чадсангүй — дахин оролдоно уу","te");return;}
   const agg=aggregateDist(code,freq,period,pInds);
   if(agg.filled===0){toast("Ядаж нэг тойргийг хадгална уу","te");return;}
+  if(!(await numConfirm(pInds,agg.values||{},period)))return;
   if(dm.requireAll&&agg.filled<agg.total){toast("Бүх тойргийг хадгалсны дараа илгээнэ ("+agg.filled+"/"+agg.total+")","te");return;}
   if(agg.filled<agg.total){
     const miss=unitDists(code).filter(d=>!distFilled(S.dist[distKey(code,freq,period,d)],pInds)).map(d=>"№"+d);
@@ -2213,6 +2214,52 @@ async function fbSaveEntryRaw(entry,plans){
   catch(e){console.error("[SGA fbSaveEntry] FAIL:",e);return false;}
 }
 // Админы тохиргоо серверт хадгалагдаагүй үед дэлгэцэнд мэдэгдэнэ
+// ===== СЭЖИГТЭЙ ТООНЫ ШАЛГАЛТ =====
+// Нэгжийн оруулсан тоог тухайн нэгжийн өмнөх үеийн (өмнөх 7 хоног, сар, улирал, жил) тоотой харьцуулж,
+// 10 ба түүнээс дээш дахин зөрвөл (жишээ нь илүү тэг дарсан, мянгаар биш төгрөгөөр бичсэн) анхааруулна. Илгээхийг хориглохгүй.
+function perPrev(freq,p){
+  let m;p=String(p||"");
+  if(freq==="month"&&(m=/^(\d{4}) оны (\d{1,2})-р сар$/.exec(p))){let y=+m[1],mo=+m[2]-1;if(mo<1){mo=12;y--;}return y+" оны "+mo+"-р сар";}
+  if(freq==="quarter"&&(m=/^(\d{4}) оны (\d)-р улирал$/.exec(p))){let y=+m[1],q=+m[2]-1;if(q<1){q=4;y--;}return y+" оны "+q+"-р улирал";}
+  if(freq==="year"&&(m=/^(\d{4}) оны жилийн эцэс$/.exec(p)))return (+m[1]-1)+" оны жилийн эцэс";
+  if(freq==="week"&&(m=/^(\d{4})\.(\d{2})\.(\d{2}) 7 хоног$/.exec(p))){const d=new Date(+m[1],+m[2]-1,+m[3]-7);return d.getFullYear()+"."+String(d.getMonth()+1).padStart(2,"0")+"."+String(d.getDate()).padStart(2,"0")+" 7 хоног";}
+  return null;
+}
+const _prevCache={};
+async function prevVals(freq,period){
+  const pp=perPrev(freq,period);if(!pp||!S.user)return null;
+  const unit=S.user.code,key=unit+"|"+freq+"|"+pp;
+  if(Object.prototype.hasOwnProperty.call(_prevCache,key))return _prevCache[key];
+  let e=(S.data||[]).find(d=>d.unit===unit&&d.freq===freq&&d.period===pp);
+  if(!e&&fbDB&&window._get){try{e=await Promise.race([dbGet("data/"+obPath(unit,freq,pp)),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),6000))]);}catch{e=null;}}
+  const r=e&&e.values?{period:pp,values:e.values}:null;_prevCache[key]=r;return r;
+}
+function numWarn(i,raw,prev){
+  if(!prev||!i||i.type==="text"||!hasVal(raw))return null;
+  const pvRaw=prev.values[i.id];if(!hasVal(pvRaw))return null;
+  const v=Number(parseVal(raw)),pv=Number(parseVal(pvRaw));if(!isFinite(v)||!isFinite(pv))return null;
+  let why=null;
+  if(pv>=5&&v>=pv*10)why=Math.round(v/pv)+" дахин их";
+  else if(pv>=10&&v>0&&v*10<=pv)why=Math.round(pv/v)+" дахин бага";
+  else if(pv>=20&&v===0)why="0 болсон";
+  return why?{why,pv,v,pp:prev.period}:null;
+}
+async function numCheckField(i,inp,period){
+  let note=document.getElementById("nw_"+i.id);
+  const w=numWarn(i,inp.value,await prevVals(dFreq,period));
+  if(!w){if(note)note.remove();inp.style.borderColor="";return;}
+  if(!note){note=mk("div");note.id="nw_"+i.id;note.style.cssText="font-size:12px;color:#92400E;background:#FEF3C7;border-radius:6px;padding:5px 8px;margin-top:4px;line-height:1.35";inp.insertAdjacentElement("afterend",note);}
+  inp.style.borderColor="#D97706";
+  note.textContent="⚠️ Өмнөх үед ("+w.pp+") "+fV(w.pv,i.type)+" байсан — "+w.why+". Зөв эсэхийг шалгана уу.";
+}
+// Илгээхийн өмнө: сэжигтэй тоо байвал жагсааж асууна. true = илгээх, false = буцаж засах
+async function numConfirm(inds,vals,period){
+  let prev=null;try{prev=await prevVals(dFreq,period);}catch{}
+  if(!prev)return true;
+  const ws=[];inds.forEach(i=>{const w=numWarn(i,vals[i.id],prev);if(w)ws.push("• "+i.name+": "+fV(w.pv,i.type)+" → "+fV(w.v,i.type)+" ("+w.why+")");});
+  if(!ws.length)return true;
+  return confirm("⚠️ Дараах тоо өмнөх үеийнхээс ("+prev.period+") эрс өөр байна:\n\n"+ws.slice(0,12).join("\n")+(ws.length>12?"\n… бусад "+(ws.length-12):"")+"\n\nТоо зөв бол «OK» дарж илгээнэ үү.\nЗасах бол «Cancel» дарна уу.");
+}
 // ===== ИЛГЭЭГДЭЭГҮЙ МЭДЭЭНИЙ ДАРААЛАЛ =====
 // Интернэт тасарсан үед нэгжийн оруулсан тоог энэ төхөөрөмжид хадгалж, интернэт орж ирэхэд автоматаар илгээнэ.
 // Зөвхөн хэрэглэгчийн шинээр оруулсан тоог (delta) хадгална: илгээхдээ серверийн хамгийн сүүлийн мэдээтэй нэгтгэх тул
@@ -2313,6 +2360,7 @@ async function subDataForPlan(plan,period){
   pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)vals[i.id]=parseVal(el.value);});
   const hasAny=Object.values(vals).some(v=>v!==undefined&&v!==null&&v!=="");
   if(!hasAny&&!confirm("«"+plan+"»-д ямар ч утга оруулаагүй байна. Хоосноор илгээх үү?"))return;
+  if(hasAny&&!(await numConfirm(pInds,vals,period)))return;
   const idx=S.data.findIndex(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq);
   const prev=await withServer(idx>=0?S.data[idx]:null,S.user.code,period,dFreq);
   const mergedValues=Object.assign({},prev&&prev.values||{},vals);
@@ -2349,6 +2397,7 @@ async function subData(){
   });
   const periods=Object.keys(byPeriod);
   if(!periods.length){toast("🔒 Бүх хэсэг хаалттай — мэдээ илгээх боломжгүй","te");return;}
+  for(const period of periods){const pI=filteredInds.filter(i=>Object.prototype.hasOwnProperty.call(byPeriod[period],i.id));if(!(await numConfirm(pI,byPeriod[period],period)))return;}
   let fbOkAll=true;
   for(const period of periods){
     const idx=S.data.findIndex(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq);
