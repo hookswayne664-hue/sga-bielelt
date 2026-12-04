@@ -1511,7 +1511,10 @@ function getIndLock(ind){
 
 // Тухайн period+plan-ийн snapshot-ийг архивт хадгална. Гараар "Архивлах" товчоор, мөн
 // "Хугацаа хаах" (🔒) хийхэд автоматаар дуудагдана.
-async function doArchiveSnapshot(freq,period,plan,name,aggregateAll){
+// Firebase нь «undefined» утгатай мэдээг хүлээж авдаггүй (жишээ нь «дэд бүлэг»гүй үзүүлэлт) —
+// тиймээс архивыг хадгалахаас өмнө хоосон талбаруудыг хасна. Үгүй бол архив серверт хадгалагдахгүй алга болдог байсан.
+function cleanForDB(o){return JSON.parse(JSON.stringify(o));}
+async function doArchiveSnapshot(freq,period,plan,name,aggregateAll,silent){
   const freqLabel=freq==="week"?"7 хоног":freq==="month"?"Сар бүр":freq==="quarter"?"Улирал бүр":"Жил бүр";
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
   const planInds=plan==="__all__"?S.inds.filter(i=>i.freq===freq):S.inds.filter(i=>i.freq===freq&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim()));
@@ -1520,7 +1523,9 @@ async function doArchiveSnapshot(freq,period,plan,name,aggregateAll){
   if(aggregateAll){
     // Хугацаа хаах үед ашиглана: зөвхөн хаах өдрийн биш, нээлттэй байсан БҮХ өдрийн бодит утгыг нэгтгэнэ —
     // эс тэгвэл өмнөх өдрүүдэд орсон жинхэнэ мэдээ архивт орохгүй, хоосон гарч байсан.
-    const P=getPer();const ps=freq==="week"?P.w:freq==="month"?P.mn:freq==="quarter"?P.q:P.yr;
+    // 7 хоногийн мэдээ өдрөөр тэмдэглэгддэг тул олон өдрийг нэгтгэнэ; сар/улирал/жил нь яг тухайн хугацаагаар л
+    // (өмнөх улирлын тоо энэ улирлын архивт орохгүй).
+    const P=getPer();const ps=freq==="week"?P.w:[period];
     const entries=S.data.filter(d=>ps.includes(d.period)&&d.freq===freq);
     const merged={};
     entries.slice().sort((a,b)=>a.date>b.date?1:-1).forEach(e=>{
@@ -1536,11 +1541,32 @@ async function doArchiveSnapshot(freq,period,plan,name,aggregateAll){
     const unitMap={};entries.forEach(e=>{if(!unitMap[e.unit]||e.date>unitMap[e.unit].date)unitMap[e.unit]=e;});
     units.forEach(u=>{const e=unitMap[u.code];if(e)dataSnap[u.code]={name:u.name,values:e.values||{}};});
   }
-  const entry={type:"data",name,freq,freqLabel,plan,period,date:new Date().toLocaleString("mn-MN"),author:S.user?.name||"admin",inds:indSnap,data:dataSnap};
+  const entry=cleanForDB({type:"data",name,freq,freqLabel,plan,period,date:new Date().toLocaleString("mn-MN"),author:S.user?.name||"admin",inds:indSnap,data:dataSnap});
   const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
   S.archives.push(entry);
   try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}
-  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);}}
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);if(!silent)toast("❌ «"+plan+"» архив серверт хадгалагдсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return false;}}
+  return true;
+}
+// Хаагдсан боловч архивт ороогүй хугацааг (өмнөх алдааны улмаас) автоматаар нөхнө — админ «Архив» таб нээхэд нэг удаа.
+let _archRepairDone=false;
+async function repairMissingArchives(){
+  if(_archRepairDone||!S.user||!S.user.isAdmin||SGA_TEST)return;
+  _archRepairDone=true;
+  const has=(pl,per)=>S.archives.some(a=>a.plan===pl&&a.period===per);
+  const seen=new Set();const todo=[];
+  S.lockedPeriods.forEach(lp=>{
+    if(!lp.plan||!lp.period||!S.plans.includes(lp.plan))return;
+    const k=lp.plan+"|"+lp.period;if(seen.has(k)||has(lp.plan,lp.period))return;seen.add(k);
+    // 7 хоногийн хуучин хаалтыг (өдрөөр тэмдэглэгдсэн) өнөөдрийн цонхоор зөв сэргээх боломжгүй тул алгасна
+    if(lp.freq==="week")return;
+    if(!S.data.some(d=>d.freq===lp.freq&&d.period===lp.period))return;
+    todo.push(lp);
+  });
+  if(!todo.length)return;
+  let ok=0;
+  for(const lp of todo){if(await doArchiveSnapshot(lp.freq,lp.period,lp.plan,lp.period+" — "+lp.plan,true,true))ok++;}
+  if(ok){toast("📁 Архивт дутуу байсан "+ok+" хугацааг нөхөж нэмлээ","ts");if(S.tab==="archive")renderTab("archive");}
 }
 
 function lockPeriod(){
@@ -1559,9 +1585,11 @@ function lockPeriod(){
   // Firebase-д хадгална
   if(fbDB&&window._set){try{window._set(window._r(fbDB,"locked"),S.lockedPeriods);}catch{}}
   // Хаахтай зэрэгцээд автоматаар архивлана
-  doArchiveSnapshot(freq,period,plan,period+" — "+plan,true).catch(e=>console.warn("[SGA] Auto-archive FAIL:",e));
   sendTelegramNotify("🔒 «"+plan+"» төлөвлөгөө хаагдлаа ("+period+"). Мэдээ архивлагдлаа.");
-  toast("🔒 "+plan+" — "+period+" хаагдаж, архивлагдлаа","ts");
+  doArchiveSnapshot(freq,period,plan,period+" — "+plan,true).then(ok=>{
+    if(ok)toast("🔒 "+plan+" — "+period+" хаагдаж, архивлагдлаа","ts");
+    renderTab(S.tab);
+  }).catch(e=>console.warn("[SGA] Auto-archive FAIL:",e));
   renderTab(S.tab);
 }
 
@@ -3475,7 +3503,7 @@ async function archivePeriod(freq,period,freqLabel,customName){
   const unitMap={};entries.forEach(e=>{if(!unitMap[e.unit]||e.date>unitMap[e.unit].date)unitMap[e.unit]=e;});
   const indSnap=S.inds.filter(i=>i.freq===freq).map(i=>({id:i.id,name:i.name,plans:i.plans,subgroup:i.subgroup,type:i.type}));
   const dataSnap={};units.forEach(u=>{if(unitMap[u.code])dataSnap[u.code]={name:u.name,values:unitMap[u.code].values||{}};});
-  const entry={type:'data',name,freq,freqLabel,period,date:new Date().toLocaleString('mn-MN'),author:S.user?.name||'admin',inds:indSnap,data:dataSnap};
+  const entry=cleanForDB({type:'data',name,freq,freqLabel,period,date:new Date().toLocaleString('mn-MN'),author:S.user?.name||'admin',inds:indSnap,data:dataSnap});
   const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
   S.archives.push(entry);
   try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}
@@ -3870,6 +3898,7 @@ function buildLockCard(c){
   c.appendChild(lockCard);
 }
 function tArchive(c){
+  repairMissingArchives();
   buildLockCard(c);
   // ===== ОДООГИЙН ХААЛТТАЙ ТӨЛӨВЛӨГӨӨНҮҮД (Нэгдсэн дүн-ээс шилжсэн) =====
   const locks=S.lockedPeriods.filter(lp=>lp.active);
