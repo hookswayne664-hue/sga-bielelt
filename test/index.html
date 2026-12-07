@@ -4483,55 +4483,48 @@ function buildCfg(c){
 
   // Сангийн хамгаалалт (нэвтрэлт шилжүүлэх) — бүх нэгж шилжсэн бол юу ч харуулахгүй
   secCard(SEC.units);
-  // Нууц үгийн удирдлага
-  const c3=mk("div","card");c3.innerHTML="<h2>🔐 Нууц үгийн удирдлага</h2>";
+  // ===== НЭГЖҮҮД: нэр, төлөв, нууц үгийг нэг жагсаалтаар (нэгж бүр нэг мөрөнд) =====
+  const c4=mk("div");
+  c4.innerHTML="<div style='font-size:12.5px;color:var(--tx2);margin:0 0 10px;line-height:1.6'>Нэгж бүрийн мөрөнд: шинэ нууц үг бичээд 💾 дарвал хуучин нууц үг нь хүчингүй болно (нэгж 🔑 товчоор өөрөө сольсон нууц үг энд харагдахгүй) · ✏️ нэр засах · 🔒 хаах / 🔓 нээх.</div>";
   const frp=mk("div","fr");
-  const fip1=mk("div","fi");fip1.innerHTML="<label>Бүгдэд нэг нууц үг</label><input id='allPW' type='password' autocomplete='new-password' placeholder='Шинэ нууц үг'>";frp.appendChild(fip1);
+  const fip1=mk("div","fi");fip1.innerHTML="<label>Бүх нэгжид нэг нууц үг</label><input id='allPW' type='password' autocomplete='new-password' placeholder='Шинэ нууц үг'>";frp.appendChild(fip1);
   const fip2=mk("div","fi");fip2.style.cssText="display:flex;align-items:flex-end";
-  const ball=mk("button","btn bw");ball.textContent="🔄 Бүгдэд солих";ball.onclick=sAllPW;fip2.appendChild(ball);frp.appendChild(fip2);c3.appendChild(frp);
-  const pwList=mk("div");pwList.style.cssText="max-height:300px;overflow-y:auto";
+  const ball=mk("button","btn bw");ball.textContent="🔄 Бүгдэд солих";ball.onclick=sAllPW;fip2.appendChild(ball);frp.appendChild(fip2);c4.appendChild(frp);
+  const uq=mk("input");uq.placeholder="🔍 Нэгж хайх (код эсвэл нэр)";uq.style.cssText="width:100%;margin:6px 0 8px 0;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";c4.appendChild(uq);
+  const ul=mk("div");ul.style.cssText="max-height:460px;overflow-y:auto";
   S.units.filter(u=>!u.isAdmin).forEach(u=>{
-    const row=mk("div","urow");
+    const row=mk("div","urow");row.style.flexWrap="wrap";row.dataset.q=(u.code+" "+u.name).toLowerCase();
     const uc=mk("span","uc");uc.textContent=u.code;row.appendChild(uc);
     const un=mk("span","un");un.textContent=u.name;row.appendChild(un);
+    const us=mk("span","us "+(u.disabled?"uoff":"uon"));us.textContent=u.disabled?"ХААЛТТАЙ":"НЭЭЛТТЭЙ";row.appendChild(us);
     const pinp=mk("input","pi");pinp.id="pw_"+u.code;pinp.type="password";pinp.autocomplete="new-password";pinp.placeholder="Шинэ нууц үг";row.appendChild(pinp);
-    const bs=mk("button","btn bs");bs.textContent="💾";
+    const bs=mk("button","btn bs");bs.textContent="💾";bs.title="Нууц үг хадгалах";
     bs.onclick=(function(code){return async function(){
       const el=document.getElementById("pw_"+code);if(!el)return;
-      const pwd=el.value.trim();if(!pwd)return toast("Хоосон","te");
+      const pwd=el.value.trim();if(!pwd)return toast("Шинэ нууц үгээ бичнэ үү","te");
       if(pwd.length<6)return toast("6-аас доошгүй тэмдэгт оруулна уу","te");
       S.pwds[code]=pwd;
       try{if(await setUnitPwd(code,pwd)){el.value="";toast("✅ "+code+" шинэ нууц үг идэвхжлээ","ts");return;}}catch(e){toast("❌ "+(e&&e.code||e),"te");return;}
       toast("⚠️ "+code+" нэгжийн эрх хамгаалалттай нэвтрэлт рүү шилжээгүй байна. «Сангийн хамгаалалт» хэсгээс шилжүүлнэ үү.","te");
-    };})(u.code);row.appendChild(bs);pwList.appendChild(row);
-  });c3.appendChild(pwList);
-
-  // Нэгжийн удирдлага
-  const c4=mk("div","card");c4.innerHTML="<h2>🏛️ Нэгжийн удирдлага</h2>";
-  const ul=mk("div");ul.style.cssText="max-height:360px;overflow-y:auto";
-  S.units.filter(u=>!u.isAdmin).forEach(u=>{
-    const row=mk("div","urow");
-    const uc=mk("span","uc");uc.textContent=u.code;row.appendChild(uc);
-    const un=mk("span","un");un.textContent=u.name;row.appendChild(un);
-    const us=mk("span","us "+(u.disabled?"uoff":"uon"));us.textContent=u.disabled?"ХААЛТТАЙ":"НЭЭЛТТЭЙ";row.appendChild(us);
-    const be=mk("button","btn bi");be.textContent="✏️";
+    };})(u.code);row.appendChild(bs);
+    const be=mk("button","btn bi");be.textContent="✏️";be.title="Нэр засах";
     be.onclick=(function(unit){return async function(){const n=(prompt("Нэр:",unit.name)||"").trim();if(n&&n!==unit.name){const old=unit.name;unit.name=n;if(await saveUnitMeta(unit))toast("✅ Нэр хадгалагдлаа","ts");else unit.name=old;buildCfg(c);}};})(u);row.appendChild(be);
     const bt=mk("button","btn "+(u.disabled?"bs":"bw"));bt.textContent=u.disabled?"🔓 Нээх":"🔒 Хаах";
-    bt.onclick=(function(unit){return async function(){if(!confirm(unit.code+" — "+unit.name+"\n"+(unit.disabled?"Нэгжийг нээх үү? Дахин нэвтэрч, мэдээ илгээх боломжтой болно.":"Нэгжийг хаах уу? Нэвтрэх жагсаалт, нэгдсэн дүнд харагдахгүй болно (мэдээ нь устахгүй).")))return;unit.disabled=!unit.disabled;if(await saveUnitMeta(unit))toast(unit.disabled?"🔒 Хаагдлаа":"🔓 Нээгдлээ","ts");else unit.disabled=!unit.disabled;buildCfg(c);};})(u);row.appendChild(bt);ul.appendChild(row);
+    bt.onclick=(function(unit){return async function(){if(!confirm(unit.code+" — "+unit.name+"\n"+(unit.disabled?"Нэгжийг нээх үү? Дахин нэвтэрч, мэдээ илгээх боломжтой болно.":"Нэгжийг хаах уу? Нэвтрэх жагсаалт, нэгдсэн дүнд харагдахгүй болно (мэдээ нь устахгүй).")))return;unit.disabled=!unit.disabled;if(await saveUnitMeta(unit))toast(unit.disabled?"🔒 Хаагдлаа":"🔓 Нээгдлээ","ts");else unit.disabled=!unit.disabled;buildCfg(c);};})(u);row.appendChild(bt);
+    ul.appendChild(row);
   });c4.appendChild(ul);
+  uq.oninput=()=>{const q=uq.value.trim().toLowerCase();ul.querySelectorAll(".urow").forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?"":"none");};
   const sub4=mk("div");sub4.style.cssText="font-size:12px;color:var(--tx2);margin-top:10px;padding:8px 10px;background:var(--bg3);border-radius:6px";
-  sub4.textContent="➕ Шинэ нэгж нэмэх бол Claude-д хэлнэ үү — нэвтрэх эрхтэй нь хамт үүсгэнэ. ✏️ нэр засах, 🔒 хаах нь шууд хадгалагдана.";c4.appendChild(sub4);
-  // Нэгж, нууц үг, шийдвэр гүйцэтгэгчдийн эрхийг нэг хэсэгт нэгтгэнэ
-  {[c3,c4].forEach(x=>{const h=x.querySelector("h2");if(h)h.remove();});
-   const pwHint=mk("div");pwHint.style.cssText="font-size:12.5px;color:#64748B;margin:0 0 10px";pwHint.textContent="Энд шинэ нууц үг оруулж 💾 дарахад тухайн нэгжийн хуучин нууц үг хүчингүй болно. Нэгж 🔑 товчоор өөрөө сольсон нууц үг энд харагдахгүй.";c3.insertBefore(pwHint,c3.firstChild);
-   const um=mk("div","card");um.innerHTML="<h2>🏛️ Нэгж, эрхийн удирдлага</h2>";
+  sub4.textContent="➕ Шинэ нэгж нэмэх бол Claude-д хэлнэ үү — нэвтрэх эрхтэй нь хамт үүсгэнэ.";c4.appendChild(sub4);
+  // Нэгжүүд ба шийдвэр гүйцэтгэгчдийн эрх — 2 товчтой нэг карт
+  {const um=mk("div","card");um.innerHTML="<h2>🏛️ Нэгж, эрхийн удирдлага</h2>";
    const seg=mk("div","lmode");seg.style.maxWidth="620px";
-   const panes={units:c4,pw:c3,staff:mk("div")},labels={units:"🏛️ Нэгжүүд",pw:"🔐 Нэгжийн нууц үг",staff:"👥 Шийдвэр гүйцэтгэгчдийн эрх"};
-   const cur=S._umTab||"units";
+   const panes={units:c4,staff:mk("div")},labels={units:"🏛️ Нэгжүүд (нэр, нууц үг)",staff:"👥 Шийдвэр гүйцэтгэгчдийн эрх"};
+   const cur=panes[S._umTab]?S._umTab:"units";
    const show=k=>{S._umTab=k;seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.k===k));Object.entries(panes).forEach(([kk,pn])=>pn.hidden=kk!==k);if(k==="staff"&&!panes.staff._done){panes.staff._done=1;tStaff(panes.staff);}};
    Object.keys(panes).forEach(k=>{const b=mk("button");b.type="button";b.dataset.k=k;b.textContent=labels[k];b.onclick=()=>show(k);seg.appendChild(b);});
    um.appendChild(seg);
-   Object.values(panes).forEach(pn=>{pn.className="";pn.style.cssText="padding:0;border:0;background:transparent;box-shadow:none";um.appendChild(pn);});
+   Object.values(panes).forEach(pn=>um.appendChild(pn));
    show(cur);SEC.units.appendChild(collapseCard(um,true));}
 
   // AI тохиргоо
