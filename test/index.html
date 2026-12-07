@@ -4018,26 +4018,31 @@ function sv2Merge(tw,kinds,files,units,resps){
       out=JSON.parse(JSON.stringify(tws));
       const rg=XLSX.utils.decode_range(tws["!ref"]);
       const acc={};
+      const sk="s"+tw.SheetNames.indexOf(sn);
       files.forEach(f=>{
+        if(f.cells&&f.cells[sk]){Object.entries(f.cells[sk]).forEach(([k,x])=>{const n=svNum(x);if(n!==null)acc[k]=(acc[k]||0)+n;else if(String(x).trim())acc[k]=(acc[k]!==undefined&&typeof acc[k]==="string"?acc[k]+"; ":"")+(f.code+": "+x);});return;}
+        if(!f.wb)return;
         const uws=f.wb.Sheets[sn];if(!uws)return;const ui=sv2SheetInfo(uws);const off=ui.hdr-ti.hdr;
         for(let r=ti.ds;r<=rg.e.r;r++)for(let c=rg.s.c;c<=rg.e.c;c++){
           const k=XLSX.utils.encode_cell({r,c});const tc=tws[k];
           if(tc&&!tc.f&&tc.v!==undefined&&tc.v!==null&&tc.v!=="")continue; // загварт бичигдсэн нэр, дугаар
           const uc=uws[XLSX.utils.encode_cell({r:r+off,c})];if(!uc)continue;
           const n=uc.t==="n"?uc.v:svNum(uc.v);if(n===null||typeof n!=="number"||isNaN(n))continue;
-          acc[k]=(acc[k]||0)+n;
+          acc[k]=(typeof acc[k]==="number"?acc[k]:0)+n;
         }
       });
+      // «Нийт» багана (томьёогүй): нийлбэрээс бодно
+      try{const md=sv2Models(tw)[sn];const g=sv2Calc(md,acc);md.rows.forEach(({r})=>{for(let c=md.firstIn;c<=md.maxCol;c++)if(md.kind(r,c)==="total"){const k=XLSX.utils.encode_cell({r,c});const v=g(k);if(v)acc[k]=v;}});}catch(e){}
       // Томьёотой нүд: томьёо хэвээр (Excel нээхэд дахин бодно), хуучин загварын утгыг арилгана
       Object.keys(out).forEach(k=>{const x=out[k];if(k[0]!=="!"&&x&&x.f){out[k]={t:"n",f:x.f};if(acc[k]!==undefined)out[k].v=acc[k];}});
-      Object.entries(acc).forEach(([k,n])=>{const tc=tws[k];if(!(tc&&tc.f))out[k]={t:"n",v:n};});
+      Object.entries(acc).forEach(([k,n])=>{const tc=tws[k];if(!(tc&&tc.f))out[k]=typeof n==="number"?{t:"n",v:n}:{t:"s",v:String(n)};});
     }else{
       // Бүртгэл: загварын толгой + нэгж бүрийн мөрүүд (эхэнд «Нэгж» багана)
       const rows=[];
       for(let r=0;r<ti.ds;r++){const row=[];for(let c=0;c<ti.ncol;c++)row.push(sv2CellOut(tws,r,c));rows.push([r===ti.hdr?"Нэгж":"",...row]);}
       let hasSec=false;const body=[];
       files.forEach(f=>{
-        const uws=f.wb.Sheets[sn];if(!uws||!uws["!ref"])return;const ui=sv2SheetInfo(uws);const off=ui.hdr-ti.hdr;
+        if(!f.wb)return;const uws=f.wb.Sheets[sn];if(!uws||!uws["!ref"])return;const ui=sv2SheetInfo(uws);const off=ui.hdr-ti.hdr;
         const urg=XLSX.utils.decode_range(uws["!ref"]);let sec="";
         for(let r=ui.ds;r<=urg.e.r;r++){
           const vals=[];for(let c=0;c<Math.max(ti.ncol,urg.e.c+1);c++)vals.push(sv2CellOut(uws,r,c));
@@ -4083,7 +4088,7 @@ async function sv2Submit(rid,unit,file){
   const td=await sv2TmplData();if(!td){toast("⚠️ Загвар файл уншигдсангүй. Интернэтээ шалгана уу.","te");return false;}
   const data=await sv2FileToDataUrl(file);
   let uw;try{uw=sv2ReadWb(data);}catch(e){toast("⚠️ Excel файл уншигдсангүй","te");return false;}
-  const errs=sv2Check(sv2ReadWb(td),uw,sv2().tmpl.sheets||{});
+  const tw0=sv2ReadWb(td);const errs=sv2Check(tw0,uw,sv2().tmpl.sheets||{});
   if(errs.length){
     const ov=mk("div","modal-overlay");const bx=mk("div","modal-box");bx.style.maxWidth="620px";
     bx.innerHTML="<h3 style='color:var(--rd)'>⚠️ Файл загвартай таарахгүй байна</h3><p style='font-size:13px;color:var(--tx2)'>Загвар файлаа татаж аваад, хуудас, баганын нэр, мөрийг өөрчлөлгүй бөглөнө үү. Засах шаардлагатай:</p><ul style='font-size:13px;line-height:1.6;margin:8px 0 12px 18px'>"+errs.slice(0,12).map(e=>"<li>"+esc(e)+"</li>").join("")+(errs.length>12?"<li>... бас "+(errs.length-12)+"</li>":"")+"</ul>";
@@ -4091,6 +4096,8 @@ async function sv2Submit(rid,unit,file){
     return false;
   }
   const rec={name:file.name,size:file.size,data,date:new Date().toLocaleString("mn-MN"),unitName:unit.name,by:S.user&&S.user.isAdmin?"admin":unit.code};
+  // Нэгтгэл хуудсын тоог сайтын хүснэгт рүү автоматаар хуулна (дараа нь сайт дээр засаж болно)
+  try{const cs=sv2CellsFromWb(tw0,uw,sv2().tmpl.sheets||{});if(Object.keys(cs).length){rec.cells=cs;rec.cellsAt=rec.date;}}catch(e){console.warn("[sv2 cells]",e);}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"survey/responses/"+rid+"/"+unit.code),rec);}catch(e){saveFailMsg(e);return false;}}
   if(SGA_TEST){if(!S._sv2Local)S._sv2Local={};if(!S._sv2Local[rid])S._sv2Local[rid]={};S._sv2Local[rid][unit.code]=rec;}
   if(!S._sv2Resp)S._sv2Resp={};if(!S._sv2Resp[rid])S._sv2Resp[rid]={};S._sv2Resp[rid][unit.code]=rec;
@@ -4103,8 +4110,8 @@ async function sv2MergeDownload(rd){
   const td=await sv2TmplData();if(!td){toast("⚠️ Загвар файл олдсонгүй","te");return;}
   const resps=await sv2LoadResps(rd.id);
   const units=svUnits(rd);const files=[];
-  units.forEach(u=>{const r=resps[u.code];if(r&&r.data){try{files.push({code:u.code,name:u.name,wb:sv2ReadWb(r.data)});}catch(e){console.warn(u.code,e);}}});
-  if(!files.length){toast("⚠️ Ирүүлсэн файл алга","te");return;}
+  units.forEach(u=>{const r=resps[u.code];if(!r)return;let wb=null;if(r.data){try{wb=sv2ReadWb(r.data);}catch(e){console.warn(u.code,e);}}if(wb||r.cells)files.push({code:u.code,name:u.name,wb,cells:r.cells||null});});
+  if(!files.length){toast("⚠️ Ирүүлсэн мэдээ алга","te");return;}
   const wb=sv2Merge(sv2ReadWb(td),sv2().tmpl.sheets||{},files,units,resps);
   XLSX.writeFile(wb,"Нэгтгэл_"+String(rd.title).replace(/[\\/:*?"<>|]/g,"_")+".xlsx");
   toast("📊 "+files.length+" нэгжийн файл нэгтгэгдлээ","ts");
@@ -4206,12 +4213,14 @@ function tSurveyXls(c){
       if(miss.length)us.value=miss[0].code;
       const ul=mk("label","btn bs");ul.style.cursor="pointer";ul.textContent="📤 Файл сонгох";const ui=mk("input");ui.type="file";ui.accept=".xlsx,.xls";ui.style.display="none";ul.appendChild(ui);
       ui.onchange=async()=>{const u=units.find(x=>x.code===us.value);if(u&&ui.files[0]&&await sv2Submit(open.id,u,ui.files[0]))renderTab("survey");ui.value="";};
-      ar.appendChild(us);ar.appendChild(ul);ad.appendChild(ar);body.appendChild(ad);
+      const bfo=mk("button","btn bx");bfo.textContent="✏️ Сайт дээр бөглөх";bfo.onclick=()=>{const u=units.find(x=>x.code===us.value);if(u)sv2FillDialog(open,u,()=>renderTab("survey"));};
+      ar.appendChild(us);ar.appendChild(ul);ar.appendChild(bfo);ad.appendChild(ar);body.appendChild(ad);
+      const lv=mk("div","sub");body.appendChild(lv);sv2LiveView(lv,open,resps,units);
       // Нэгжүүдийн жагсаалт
       const tw=mk("div","tw");const tb=mk("table");tb.innerHTML="<tr><th>Код</th><th>Нэгж</th><th>Төлөв</th><th>Огноо</th><th></th></tr>";
       [...done,...miss].forEach(u=>{
         const r=resps[u.code];const tr=mk("tr");
-        tr.innerHTML="<td><b>"+u.code+"</b></td><td>"+esc(u.name)+"</td><td>"+(r?"<span class='badge bok'>✅ Ирүүлсэн</span>"+(r.by==="admin"?" <span style='font-size:11px;color:var(--tx3)'>(админ оруулсан)</span>":""):"<span class='badge bfail'>❌</span>")+"</td><td style='font-size:11px;color:var(--tx3)'>"+(r?esc(r.date||""):"")+"</td>";
+        tr.innerHTML="<td><b>"+u.code+"</b></td><td>"+esc(u.name)+"</td><td>"+(r?"<span class='badge bok'>✅ Ирүүлсэн</span> <span style='font-size:11px;color:var(--tx3)'>"+sv2How(r)+(r.by==="admin"?" (админ оруулсан)":"")+"</span>":"<span class='badge bfail'>❌</span>")+"</td><td style='font-size:11px;color:var(--tx3)'>"+(r?esc(r.cellsAt&&(!r.date||r.cellsAt>r.date)?r.cellsAt:r.date||""):"")+"</td>";
         const td=mk("td");
         if(r&&r.data){const a=mk("button","btn bx");a.style.cssText="font-size:11px;padding:3px 8px";a.textContent="📥";a.title=r.name;a.onclick=()=>sv2Download(u.code+"_"+r.name,r.data);td.appendChild(a);
           const d=mk("button","btn bd_");d.style.cssText="font-size:11px;padding:3px 8px;margin-left:4px";d.textContent="✕";d.title="Буцаах (устгах)";
@@ -4242,13 +4251,226 @@ async function sv2Reminders(){
     sendTelegramNotify("⏰ Сануулга: «"+rd.title+"» улирлын Excel судалгааны хугацаа "+(n?"маргааш":"өнөөдөр")+" ("+rd.deadline.replace(/-/g,".")+") дуусна.\nИрүүлээгүй "+miss.length+" нэгж: "+miss.map(u=>u.code).join(", "));
   }
 }
+// ===== Улирлын судалгаа: «Нэгтгэл» хуудсыг сайт дээр бөглөх (Excel-гүйгээр) =====
+// Нэгжийн утга: survey/responses/<rid>/<код>/cells/s<хуудасны дугаар> = {E7:"5", ...}
+// Хүснэгтийг загвар Excel-ээс автоматаар үүсгэнэ: шошго (A–D), бөглөх нүд, томьёо/«нийт» (автоматаар бодно).
+const SV2_STOP_RE=/жич|хянасан|судалгаа гаргасан|боловсруулсан|гарын үсэг/i;
+let _sv2Models=null;
+function sv2Models(tw){
+  if(_sv2Models&&_sv2Models.tw===tw)return _sv2Models.m;
+  const m={};tw.SheetNames.forEach((sn,i)=>{m[sn]=sv2FormModel(tw.Sheets[sn],"s"+i);});
+  _sv2Models={tw,m};return m;
+}
+function sv2FormModel(ws,key){
+  const E=XLSX.utils.encode_cell;const info=sv2SheetInfo(ws);const aoa=info.aoa;
+  const merges=(ws["!merges"]||[]);
+  const mergeAt={},covered={};
+  merges.forEach(mg=>{mergeAt[E(mg.s)]=mg;for(let r=mg.s.r;r<=mg.e.r;r++)for(let c=mg.s.c;c<=mg.e.c;c++)if(r!==mg.s.r||c!==mg.s.c)covered[E({r,c})]=mg;});
+  const tv=(r,c)=>{const cl=ws[E({r,c})];return cl?cl:null;};
+  // Өгөгдлийн мөрүүд: ds-ээс «Жич/Хянасан» хүртэл
+  let end=aoa.length-1;
+  for(let r=info.ds;r<aoa.length;r++){if((aoa[r]||[]).some(v=>typeof v==="string"&&SV2_STOP_RE.test(v))){end=r-1;break;}}
+  // Шошгоны баганууд (өгөгдлийн мөрөнд бичигдсэн текст)
+  let lastLbl=0;
+  for(let r=info.ds;r<=end;r++)(aoa[r]||[]).forEach((v,c)=>{const cl=tv(r,c);if(typeof v==="string"&&v.trim()&&!(cl&&cl.f))lastLbl=Math.max(lastLbl,c);});
+  const firstIn=lastLbl+1;
+  // Хамгийн сүүлийн багана: толгойд бичигдсэн
+  let maxCol=firstIn;
+  for(let r=info.hdr;r<info.ds;r++)(aoa[r]||[]).forEach((v,c)=>{if(v!==null&&v!=="")maxCol=Math.max(maxCol,c);});
+  merges.forEach(mg=>{if(mg.s.r>=info.hdr&&mg.s.r<info.ds)maxCol=Math.max(maxCol,mg.e.c);});
+  // Баганын толгой текст («нийт» танихад)
+  const colHead=c=>{let t="";for(let r=info.hdr;r<info.ds;r++){const k=E({r,c});const mg=covered[k];const src=mg?mg.s:{r,c};const v=(aoa[src.r]||[])[src.c];if(v!==null&&v!=="")t+=" "+v;}return t.trim();};
+  const totalCol={};for(let c=firstIn;c<=maxCol;c++)if(/(^|\s)нийт$/i.test(colHead(c))&&!/\d/.test(colHead(c).replace(/20\d\d/,"")))totalCol[c]=true;
+  const rows=[];
+  for(let r=info.ds;r<=end;r++){
+    const row=aoa[r]||[];
+    const has=row.some((v,c)=>c<=maxCol&&v!==null&&v!=="")||Object.keys(covered).some(k=>{const mg=covered[k];return mg.s.r<r&&mg.e.r>=r&&mg.s.c<=lastLbl;});
+    if(!has)continue;
+    const lbl=row.slice(0,firstIn).filter(v=>typeof v==="string").join(" ");
+    rows.push({r,note:/^\s*тайлбар/i.test(lbl.trim())});
+  }
+  const kind=(r,c)=>{
+    const cl=tv(r,c);
+    if(c<firstIn)return "label";
+    if(cl&&cl.f)return "calc";
+    if(cl&&cl.v!==undefined&&cl.v!==null&&cl.v!=="")return "label";
+    if(totalCol[c])return "total";
+    return "input";
+  };
+  return {key,ws,info,hdr:info.hdr,ds:info.ds,rows,firstIn,maxCol,mergeAt,covered,kind,aoa};
+}
+// Томьёо бодох (+ − * / ба SUM(A1:B2)); vals = {E7:"5",...}
+function sv2Calc(md,vals){
+  const E=XLSX.utils.encode_cell,D=XLSX.utils.decode_cell;const memo={};
+  const get=(ref,depth)=>{
+    if(memo[ref]!==undefined)return memo[ref];
+    const a=D(ref);const k=md.kind(a.r,a.c);let n=0;
+    if(k==="calc"&&depth<20){n=evalF(md.ws[ref].f,depth+1);}
+    else if(k==="total"){n=0;for(let c=md.firstIn;c<=md.maxCol;c++){if(c===a.c||md.kind(a.r,c)!=="input")continue;const x=svNum(vals[E({r:a.r,c})]);if(x!==null)n+=x;}}
+    else{const x=svNum(vals[ref]);n=x===null?0:x;}
+    memo[ref]=n;return n;
+  };
+  const evalF=(f,depth)=>{
+    let s=String(f).replace(/\$/g,"").replace(/SUM\(([A-Z]+\d+):([A-Z]+\d+)\)/gi,(_,a,b)=>{const A=D(a.toUpperCase()),B=D(b.toUpperCase());let t=0;for(let r=A.r;r<=B.r;r++)for(let c=A.c;c<=B.c;c++)t+=get(E({r,c}),depth);return "("+t+")";});
+    s=s.replace(/[A-Z]{1,3}\d+/g,ref=>"("+get(ref,depth)+")");
+    if(!/^[\d+\-*/(). eE]*$/.test(s))return 0;
+    try{const v=Function("return ("+s+")")();return isFinite(v)?v:0;}catch{return 0;}
+  };
+  return ref=>get(ref,0);
+}
+function sv2Fmt(n){if(n===null||n===undefined||n==="")return "";const x=typeof n==="number"?n:svNum(n);if(x===null)return String(n);return (Math.round(x*100)/100).toLocaleString("en-US");}
+// Хүснэгт зурах. mode: "edit" (vals засна) | "view" (vals = нийлбэр/нэг нэгж)
+function sv2RenderForm(md,vals,mode,onChange){
+  const E=XLSX.utils.encode_cell;
+  const wrap=mk("div");wrap.style.cssText="overflow:auto;max-height:62vh;border:1px solid var(--bd);border-radius:8px";
+  const tb=mk("table");tb.style.cssText="border-collapse:collapse;font-size:12px;min-width:100%";
+  const cellCss="border:1px solid #CBD5E1;padding:3px 5px;vertical-align:middle";
+  const inRows=new Set(md.rows.map(x=>x.r));
+  const span=(td,r,c,maxR)=>{const mg=md.mergeAt[E({r,c})];if(mg){const rs=Math.min(mg.e.r,maxR)-r+1;const cs=Math.min(mg.e.c,md.maxCol)-c+1;if(rs>1)td.rowSpan=rs;if(cs>1)td.colSpan=cs;}};
+  // Толгой
+  for(let r=md.hdr;r<md.ds;r++){
+    const tr=mk("tr");
+    for(let c=0;c<=md.maxCol;c++){
+      if(md.covered[E({r,c})])continue;
+      const th=mk("th");th.style.cssText=cellCss+";background:#EEF2F7;font-weight:600;text-align:center;font-size:11px;position:sticky;top:0";
+      const v=(md.aoa[r]||[])[c];th.textContent=v===null||v===undefined?"":String(v).trim();span(th,r,c,md.ds-1);tr.appendChild(th);
+    }
+    tb.appendChild(tr);
+  }
+  const tds={};const calc=()=>sv2Calc(md,vals);
+  const refresh=()=>{const g=calc();Object.entries(tds).forEach(([ref,td])=>{td.textContent=sv2Fmt(g(ref));});};
+  md.rows.forEach(({r,note})=>{
+    const tr=mk("tr");
+    for(let c=0;c<=md.maxCol;c++){
+      const ref=E({r,c});const cov=md.covered[ref];
+      if(cov&&(inRows.has(cov.s.r)&&cov.s.r<r||cov.s.c<c&&cov.s.r===r))continue;
+      if(cov&&!inRows.has(cov.s.r)&&cov.s.r<r)continue;
+      const td=mk("td");td.style.cssText=cellCss;
+      const k=md.kind(r,c);
+      if(note&&c>=md.firstIn){
+        if(c>md.firstIn)continue;
+        td.colSpan=md.maxCol-md.firstIn+1;
+        if(mode==="edit"){const ta=mk("input");ta.value=vals[ref]||"";ta.placeholder="Тайлбар бичих";ta.style.cssText="width:100%;min-width:240px;border:1px solid #CBD5E1;border-radius:4px;padding:3px 6px";ta.oninput=()=>{vals[ref]=ta.value;onChange&&onChange();};td.appendChild(ta);}
+        else td.textContent=vals[ref]||"";
+        tr.appendChild(td);continue;
+      }
+      if(k==="label"){const v=(md.aoa[r]||[])[c];td.textContent=v===null||v===undefined?"":String(v).trim();td.style.background="#F8FAFC";if(c<md.firstIn&&String(v||"").length>30){td.style.minWidth="220px";}}
+      else if(k==="calc"||k==="total"){td.style.cssText+=";background:#ECFDF5;text-align:right;font-weight:600;color:#047857";td.title=k==="calc"?"Автоматаар бодогдоно ("+md.ws[ref].f+")":"Автоматаар нэмэгдэнэ";tds[ref]=td;}
+      else if(mode==="edit"){
+        const inp=mk("input");inp.value=vals[ref]===undefined?"":vals[ref];inp.style.cssText="width:74px;border:1px solid #CBD5E1;border-radius:4px;padding:3px 4px;text-align:right;font-size:12px";
+        inp.oninput=()=>{const v=inp.value.trim();if(v==="")delete vals[ref];else vals[ref]=v;refresh();onChange&&onChange();};
+        td.style.padding="2px";td.appendChild(inp);
+      }else{td.style.textAlign="right";td.textContent=sv2Fmt(vals[ref]);}
+      span(td,r,c,md.rows[md.rows.length-1].r);tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  });
+  wrap.appendChild(tb);refresh();
+  return wrap;
+}
+// Файлаас «Нэгтгэл» хуудсын бөглөх нүдний утгыг уншина (файл оруулахад хүснэгт рүү автоматаар орно)
+function sv2CellsFromWb(tw,uw,kinds){
+  const out={};const E=XLSX.utils.encode_cell;const ms=sv2Models(tw);
+  tw.SheetNames.forEach(sn=>{
+    if(kinds[sn]!=="sum")return;const md=ms[sn];const uws=uw.Sheets[sn];if(!uws)return;
+    const off=sv2SheetInfo(uws).hdr-md.hdr;const v={};
+    md.rows.forEach(({r,note})=>{for(let c=md.firstIn;c<=md.maxCol;c++){const k=md.kind(r,c);if(k!=="input"&&!(note&&c===md.firstIn))continue;const uc=uws[E({r:r+off,c})];if(!uc||uc.v===undefined||uc.v===null||uc.v==="")continue;v[E({r,c})]=String(uc.v);if(note)break;}});
+    if(Object.keys(v).length)out[md.key]=v;
+  });
+  return out;
+}
+// Бөглөх цонх (нэгж өөрөө эсвэл админ нэгжийн өмнөөс)
+async function sv2FillDialog(rd,unit,onDone){
+  await loadSheetJS();
+  const td=await sv2TmplData();if(!td){toast("⚠️ Загвар уншигдсангүй. Интернэтээ шалгана уу.","te");return;}
+  const tw=sv2ReadWb(td);const kinds=sv2().tmpl.sheets||{};const ms=sv2Models(tw);
+  const sheets=tw.SheetNames.filter(sn=>kinds[sn]==="sum");
+  if(!sheets.length){toast("Сайт дээр бөглөх «Нэгтгэл» хуудас алга","te");return;}
+  let cur={};
+  if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"survey/responses/"+rd.id+"/"+unit.code+"/cells"));cur=s&&s.exists&&s.exists()?s.val()||{}:{};}catch{}}
+  const loc=(((S._sv2Local||{})[rd.id]||{})[unit.code]||{}).cells;if(loc)cur=Object.assign({},cur,loc);
+  const draft={};sheets.forEach(sn=>{const k=ms[sn].key;draft[k]=Object.assign({},cur[k]||{});});
+  const dirty={};
+  const ov=mk("div","modal-overlay");const bx=mk("div","modal-box");bx.style.cssText="width:min(1200px,96vw);max-width:96vw";ov.appendChild(bx);
+  bx.innerHTML="<h3>✏️ "+esc(rd.title)+" — "+esc(unit.code+" "+unit.name)+"</h3><p style='font-size:12px;color:var(--tx2);margin-bottom:8px'>Цагаан нүдэнд тоогоо бичнэ. <span style='color:#047857;font-weight:600'>Ногоон</span> нүд автоматаар бодогдоно. Хуудас бүрийг «💾 Хадгалах» дарж хадгална.</p>";
+  const tabs=mk("div");tabs.style.cssText="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px";bx.appendChild(tabs);
+  const area=mk("div");bx.appendChild(area);
+  const st=mk("div");st.style.cssText="font-size:12px;margin-top:8px;min-height:16px";
+  const br=mk("div","brow");br.style.cssText="justify-content:flex-end;margin-top:8px;gap:8px";
+  const bSave=mk("button","btn bp");bSave.textContent="💾 Хадгалах";
+  const bClose=mk("button","btn bx");bClose.textContent="Хаах";
+  let curSn=sheets[0];
+  const draw=()=>{
+    tabs.innerHTML="";
+    sheets.forEach(sn=>{const k=ms[sn].key;const n=Object.keys(draft[k]).length;const b=mk("button","btn "+(sn===curSn?"bp":"bx"));b.textContent=sn+(n?" ✓":"")+(dirty[k]?" •":"");b.onclick=()=>{curSn=sn;draw();};tabs.appendChild(b);});
+    area.innerHTML="";const md=ms[curSn];
+    area.appendChild(sv2RenderForm(md,draft[md.key],"edit",()=>{if(!dirty[md.key]){dirty[md.key]=true;st.textContent="• Хадгалаагүй өөрчлөлт байна";st.style.color="var(--or)";const t=[...tabs.children][sheets.indexOf(curSn)];if(t&&!/•$/.test(t.textContent))t.textContent+=" •";}}));
+  };
+  bSave.onclick=async()=>{
+    const keys=Object.keys(dirty);if(!keys.length){toast("Өөрчлөлт алга","ts");return;}
+    bSave.disabled=true;bSave.textContent="⏳ Хадгалж байна...";
+    try{
+      const now=new Date().toLocaleString("mn-MN");
+      if(fbDB&&window._set){
+        for(const k of keys)await window._set(window._r(fbDB,"survey/responses/"+rd.id+"/"+unit.code+"/cells/"+k),Object.keys(draft[k]).length?draft[k]:null);
+        await window._set(window._r(fbDB,"survey/responses/"+rd.id+"/"+unit.code+"/cellsAt"),now);
+        await window._set(window._r(fbDB,"survey/responses/"+rd.id+"/"+unit.code+"/unitName"),unit.name);
+      }
+      if(SGA_TEST){if(!S._sv2Local)S._sv2Local={};if(!S._sv2Local[rd.id])S._sv2Local[rd.id]={};const o=S._sv2Local[rd.id][unit.code]||(S._sv2Local[rd.id][unit.code]={unitName:unit.name});o.cells=Object.assign({},o.cells||{});keys.forEach(k=>{o.cells[k]=draft[k];});o.cellsAt=now;}
+      if(!S._sv2Resp)S._sv2Resp={};if(!S._sv2Resp[rd.id])S._sv2Resp[rd.id]={};
+      const rr=S._sv2Resp[rd.id][unit.code]||(S._sv2Resp[rd.id][unit.code]={unitName:unit.name});rr.cells=Object.assign({},rr.cells||{});keys.forEach(k=>{rr.cells[k]=draft[k];});rr.cellsAt=now;
+      if(!S.user.isAdmin){if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=rr;}
+      keys.forEach(k=>delete dirty[k]);
+      st.textContent="✅ Хадгалагдлаа ("+now+")";st.style.color="var(--gn)";toast("✅ Хадгалагдлаа","ts");draw();
+    }catch(e){saveFailMsg(e);st.textContent="❌ Хадгалагдсангүй — дахин дарна уу";st.style.color="var(--rd)";}
+    bSave.disabled=false;bSave.textContent="💾 Хадгалах";
+  };
+  bClose.onclick=()=>{if(Object.keys(dirty).length&&!confirm("Хадгалаагүй өөрчлөлт байна. Хаах уу?"))return;ov.remove();onDone&&onDone();};
+  br.appendChild(bSave);br.appendChild(bClose);bx.appendChild(st);bx.appendChild(br);
+  document.body.appendChild(ov);draw();
+}
+// Нэгжийн «Нэгтгэл» хуудсын утга: сайт дээр бөглөсөн (cells) эсвэл оруулсан файлаас
+function sv2How(r){if(!r)return "";if(r.data&&r.cells&&r.cellsAt&&r.cellsAt!==r.date)return "📎 файл + ✏️ сайтаар зассан";if(r.data)return "📎 файлаар";return r.cells?"✏️ сайтаар":"";}
+function sv2UnitVals(r,md,tw,kinds,sn){
+  if(!r)return null;
+  if(r.cells&&r.cells[md.key])return r.cells[md.key];
+  if(r.data&&!r.cells){try{if(!r._wb)Object.defineProperty(r,"_wb",{value:sv2ReadWb(r.data),enumerable:false});const c=sv2CellsFromWb(tw,r._wb,kinds);return c[md.key]||null;}catch{return null;}}
+  return null;
+}
+// Админ: «Нэгтгэл» хуудсуудыг сайт дээр шууд харах (бүх нэгжийн нийлбэр эсвэл нэг нэгж)
+async function sv2LiveView(box,rd,resps,units){
+  await loadSheetJS();const td=await sv2TmplData();if(!td){box.innerHTML="<div class='empty'>Загвар уншигдсангүй</div>";return;}
+  const tw=sv2ReadWb(td);const kinds=sv2().tmpl.sheets||{};const ms=sv2Models(tw);
+  const sheets=tw.SheetNames.filter(sn=>kinds[sn]==="sum");if(!sheets.length){box.innerHTML="";return;}
+  box.innerHTML="<h3>📊 Нэгтгэл хуудсууд — шууд харах</h3>";
+  const ctl=mk("div");ctl.style.cssText="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px";box.appendChild(ctl);
+  const area=mk("div");box.appendChild(area);
+  let curSn=S._sv2LiveSn&&sheets.includes(S._sv2LiveSn)?S._sv2LiveSn:sheets[0],who="";
+  const sel=mk("select");sel.style.maxWidth="320px";
+  const filled=units.filter(u=>resps[u.code]&&(resps[u.code].cells||resps[u.code].data));
+  sel.innerHTML="<option value=''>Σ Бүх нэгжийн нийлбэр ("+filled.length+" нэгж)</option>"+filled.map(u=>"<option value='"+u.code+"'>"+esc(u.code+" — "+u.name)+" · "+sv2How(resps[u.code])+"</option>").join("");
+  sel.onchange=()=>{who=sel.value;draw();};
+  const draw=()=>{
+    ctl.innerHTML="";
+    sheets.forEach(sn=>{const b=mk("button","btn "+(sn===curSn?"bp":"bx"));b.textContent=sn;b.onclick=()=>{curSn=sn;S._sv2LiveSn=sn;draw();};ctl.appendChild(b);});
+    ctl.appendChild(sel);
+    const md=ms[curSn];let vals={};
+    if(who){vals=Object.assign({},sv2UnitVals(resps[who],md,tw,kinds,curSn)||{});}
+    else{
+      filled.forEach(u=>{const v=sv2UnitVals(resps[u.code],md,tw,kinds,curSn);if(!v)return;Object.entries(v).forEach(([k,x])=>{const n=svNum(x);if(n!==null)vals[k]=(svNum(vals[k])||0)+n;else if(String(x).trim()){vals[k]=vals[k]&&svNum(vals[k])===null?vals[k]+"; "+x:String(x);}});});
+    }
+    area.innerHTML="";area.appendChild(sv2RenderForm(md,vals,"view"));
+  };
+  draw();
+}
+
 // Нэгжийн «Мэдээ оруулах» дээрх улирлын судалгааны мэдэгдэл — зөвхөн нээсэн үед
 function sv2UnitBanner(card){
   if(!sv2Open()||!S.user||S.user.isAdmin||!sv2().tmpl)return;
   Object.values(sv2().rounds).filter(r=>r.status==="open"&&svForMe(r)).forEach(rd=>{
     const own=(S._sv2Own||{})[rd.id];
     const bn=mk("div","card");bn.style.cssText="border:2px solid var(--bl);margin-bottom:12px";
-    bn.innerHTML="<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap'><span style='font-size:14px;font-weight:700;color:var(--bl)'>📅 Улирлын судалгаа</span><span style='font-size:13px'>"+esc(rd.title)+"</span>"+(own?"<span class='badge bok'>✅ Ирүүлсэн "+esc(own.date||"")+"</span>":"")+"</div><div style='font-size:12px;margin-top:4px'>"+sv2DeadlineHtml(rd.deadline)+"</div>";
+    bn.innerHTML="<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap'><span style='font-size:14px;font-weight:700;color:var(--bl)'>📅 Улирлын судалгаа</span><span style='font-size:13px'>"+esc(rd.title)+"</span>"+(own?"<span class='badge bok'>✅ Ирүүлсэн "+esc(own.cellsAt||own.date||"")+"</span>":"")+"</div><div style='font-size:12px;margin-top:4px'>"+sv2DeadlineHtml(rd.deadline)+"</div>";
     if(own===undefined&&fbDB&&window._get){
       if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=null;
       window._get(window._r(fbDB,"survey/responses/"+rd.id+"/"+S.user.code)).then(s=>{const v=s&&s.exists&&s.exists()?s.val():null;if(v){S._sv2Own[rd.id]=v;if(S.tab==="data")renderTab("data");}}).catch(()=>{});
@@ -4258,6 +4480,9 @@ function sv2UnitBanner(card){
     const ul=mk("label","btn "+(own?"bx":"bw"));ul.style.cursor="pointer";ul.textContent=own?"🔁 Дахин оруулах":"📤 Бөглөсөн Excel оруулах";
     const ui=mk("input");ui.type="file";ui.accept=".xlsx,.xls";ui.style.display="none";ul.appendChild(ui);
     ui.onchange=async()=>{if(ui.files[0]&&await sv2Submit(rd.id,S.user,ui.files[0])){if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=S._sv2Resp[rd.id][S.user.code];renderTab("data");}ui.value="";};
+    const bfl=mk("button","btn "+(own?"bx":"bw"));bfl.textContent="✏️ Сайт дээр бөглөх";bfl.title="Excel нээхгүйгээр «Нэгтгэл» хуудсуудыг сайт дээр шууд бөглөнө";
+    bfl.onclick=()=>sv2FillDialog(rd,S.user,()=>{if(S.tab==="data")renderTab("data");});
+    br.insertBefore(bfl,br.firstChild);
     br.appendChild(ul);
     if(own&&own.data){const bd=mk("button","btn bx");bd.textContent="📎 Миний файл";bd.onclick=()=>sv2Download(own.name,own.data);br.appendChild(bd);}
     bn.appendChild(br);card.appendChild(bn);
