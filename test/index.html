@@ -790,6 +790,7 @@ async function initLogin(){
   try{const lpa=localStorage.getItem("sga_planActivatedAt");if(lpa)S.planActivatedAt=JSON.parse(lpa)||{};}catch{}
   try{const lpl=localStorage.getItem("sga_plans");if(lpl){const p=JSON.parse(lpl);if(p&&p.length)S.plans=p;}}catch{}
   try{const lph=localStorage.getItem("sga_planHints");if(lph)S.planHints=JSON.parse(lph)||{};}catch{}
+  try{const lum=localStorage.getItem("sga_unitMeta");if(lum)applyUnitMeta(JSON.parse(lum));}catch{}
   try{const lpd=localStorage.getItem("sga_planDocs");if(lpd)S.planDocs=JSON.parse(lpd)||{};}catch{}
   try{const lpf=localStorage.getItem("sga_planFreqs");if(lpf)S.planFreqs=JSON.parse(lpf)||{};}catch{}
   try{const lpt=localStorage.getItem("sga_planTargets");if(lpt)S.planTargets=JSON.parse(lpt)||{};}catch{}
@@ -830,6 +831,7 @@ async function bootLoad(){
       if(sp&&sp.exists&&sp.exists()){const v=sp.val();if(v&&v.length){S.plans=v;try{localStorage.setItem("sga_plans",JSON.stringify(v));}catch{}}}
       const sph=await window._get(window._r(fbDB,"config/planHints"));
       if(sph&&sph.exists&&sph.exists()&&sph.val()){S.planHints=sph.val();try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}}
+      try{const sum=await window._get(window._r(fbDB,"config/unitMeta"));if(sum&&sum.exists&&sum.exists()){applyUnitMeta(sum.val());try{localStorage.setItem("sga_unitMeta",JSON.stringify(sum.val()));}catch{}}}catch{}
       try{const spd=await window._get(window._r(fbDB,"config/planDocs"));if(spd&&spd.exists&&spd.exists()){S.planDocs=spd.val()||{};try{localStorage.setItem("sga_planDocs",JSON.stringify(S.planDocs));}catch{}}}catch{}
       const spf=await window._get(window._r(fbDB,"config/planFreqs"));
       if(spf&&spf.exists&&spf.exists()&&spf.val()){S.planFreqs=spf.val();try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}}
@@ -4146,6 +4148,19 @@ function collapseCard(card,defaultOpen){
 }
 function buildCfg(c){
   c.innerHTML="";
+  // ===== Тохиргоог 3 хэсэгт хуваана: дээрх товчоор сонгоно (сүүлд сонгосныг санана) =====
+  const CFG_SECS=[["plan","📋 Төлөвлөгөө, асуулт"],["units","🏛️ Нэгж, эрх, нууц үг"],["notify","🔔 Мэдэгдэл, бусад"]];
+  const CFG_HELP={
+    plan:"<b>Шинэ төлөвлөгөө оруулах дараалал:</b> ① «Төлөвлөгөөнүүд» хэсэгт төлөвлөгөөгөө нэмж, ✏️ товчоор албан даалгаврын эх хувийг (үндэслэл) хавсаргана → ② «Шалгуур үзүүлэлтүүд» хэсэгт асуултуудаа нэг нэгээр нь эсвэл Word файлаас олноор оруулна → ③ төлөвлөгөөгөө ✅ идэвхжүүлэхэд нэгжүүдэд харагдана → ④ хүсвэл «Хугацаа» хэсэгт сануулга тохируулна.",
+    units:"Нэгж нэмэх, нэрийг засах, хаах; нэгжийн нууц үг солих; шийдвэр гүйцэтгэгчдийн эрх. Нэгж өөрөө 🔑 товчоор сольсон нууц үг энд харагдахгүй.",
+    notify:"Нэгжүүдийн Telegram групп, AI тайлангийн түлхүүр."
+  };
+  const secNav=mk("div","lmode");secNav.style.cssText="max-width:760px;margin:0 0 10px 0";
+  const secHelp=mk("div");secHelp.style.cssText="font-size:12.5px;color:var(--tx2);line-height:1.6;margin:0 0 14px 0;padding:10px 12px;background:var(--bg3);border-radius:6px";
+  const SEC={};CFG_SECS.forEach(([k])=>{SEC[k]=mk("div");});
+  const showSec=k=>{S._cfgSec=k;secNav.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));Object.entries(SEC).forEach(([kk,el])=>el.hidden=kk!==k);secHelp.innerHTML=CFG_HELP[k];};
+  CFG_SECS.forEach(([k,l])=>{const b=mk("button");b.type="button";b.dataset.k=k;b.textContent=l;b.onclick=()=>showSec(k);secNav.appendChild(b);});
+  c.appendChild(secNav);c.appendChild(secHelp);CFG_SECS.forEach(([k])=>c.appendChild(SEC[k]));
   // Нэгжүүдийн Telegram группын холбоос (админ бүгдийг харна, засах/устгах эрхтэй)
   const tgC=mk("div","card");
   tgC.innerHTML="<h2>💬 Нэгжүүдийн Telegram групп</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Нэгж бүр өөрийн холбоосоо “Миний мэдээ” хэсэгтээ бичдэг. Та бүгдийг харах, засах, устгах боломжтой.</p>";
@@ -4180,7 +4195,7 @@ function buildCfg(c){
     tr.appendChild(td4);
     tgTbl.appendChild(tr);
   });
-  tgTw.appendChild(tgTbl);tgC.appendChild(tgTw);c.appendChild(collapseCard(tgC,false));
+  tgTw.appendChild(tgTbl);tgC.appendChild(tgTw);SEC.notify.appendChild(collapseCard(tgC,true));
   // Төлөвлөгөө бүрийн хугацаа (Telegram-аар автомат сануулга явуулах өдөр)
   const dlC=mk("div","card");
   dlC.innerHTML="<h2>⏰ Төлөвлөгөөний хугацаа — Telegram сануулга</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө бүрт хэдэн өдөр дуустал бөглөх ёстойг тохируулна. Тухайн өдөр, мөн нэг өдрийн өмнө Telegram групп руу автоматаар сануулга очно (өдөр бүр шалгагдана).</p>";
@@ -4217,7 +4232,7 @@ function buildCfg(c){
     tr.appendChild(td4);
     dlTbl.appendChild(tr);
   });
-  dlTw.appendChild(dlTbl);dlC.appendChild(dlTw);c.appendChild(collapseCard(dlC,false));
+  dlTw.appendChild(dlTbl);dlC.appendChild(dlTw);const dlDet=collapseCard(dlC,false);
   // Шалгуур үзүүлэлтүүд
   const c1=mk("div","card");c1.innerHTML="<h2>📊 Шалгуур үзүүлэлтүүд</h2>";
   // Plan filter
@@ -4314,11 +4329,11 @@ function buildCfg(c){
     saveInds();buildCfg(c);toast("✅ Нэмэгдлээ","ts");
   };sub1.appendChild(b1);c1.appendChild(sub1);
   c1.appendChild(buildBulkIndImport(c));
-  c.appendChild(collapseCard(c1,true));
+  const c1Det=collapseCard(c1,true);
 
   // Төлөвлөгөөнүүд
   const c2=mk("div","card");
-  c2.innerHTML="<h2>📋 Төлөвлөгөөнүүд</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>✅ Идэвхтэй гэж тэмдэглэсэн төлөвлөгөөнүүд нэгжийн мэдээ оруулах хэсэгт харагдана. Давтамжийн сонголтыг өөрчилбөл, тухайн төлөвлөгөөний БҮХ асуулт нэгэн зэрэг тэр давтамж руу шилжинэ.</p>";
+  c2.innerHTML="<h2>📋 Төлөвлөгөөнүүд</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>✅ Идэвхтэй гэж тэмдэглэсэн төлөвлөгөөнүүд нэгжийн мэдээ оруулах хэсэгт харагдана. Давтамжийн сонголтыг өөрчилбөл, тухайн төлөвлөгөөний БҮХ асуулт нэгэн зэрэг тэр давтамж руу шилжинэ.</p><div style='font-size:12px;color:var(--tx2);margin:-4px 0 10px 0;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px'>Мөр бүр: ☑ идэвхжүүлэх · нэр (📄 = үндэслэл хавсаргасан) · давтамж · нэгжээр эсвэл тойргоор авах · 🎯 хамрах нэгжүүд · ✏️ нэр, анхааруулга, үндэслэл засах · 🗑️ устгах</div>";
   S.plans.forEach((p,i)=>{
     const row=mk("div","urow");
     // Checkbox
@@ -4462,10 +4477,12 @@ function buildCfg(c){
     if(h){S.planHints[p]=h;await savePlanHints();}
     savePlans();buildCfg(c);
   };
-  sub2.appendChild(b2);c2.appendChild(sub2);c.appendChild(collapseCard(c2,true));
+  sub2.appendChild(b2);c2.appendChild(sub2);
+  // Үүсгэх дарааллаар: төлөвлөгөө → үзүүлэлт → хугацаа/сануулга
+  SEC.plan.appendChild(collapseCard(c2,true));SEC.plan.appendChild(c1Det);SEC.plan.appendChild(dlDet);
 
-  // Сангийн хамгаалалт (нэвтрэлт шилжүүлэх)
-  secCard(c);
+  // Сангийн хамгаалалт (нэвтрэлт шилжүүлэх) — бүх нэгж шилжсэн бол юу ч харуулахгүй
+  secCard(SEC.units);
   // Нууц үгийн удирдлага
   const c3=mk("div","card");c3.innerHTML="<h2>🔐 Нууц үгийн удирдлага</h2>";
   const frp=mk("div","fr");
@@ -4498,21 +4515,12 @@ function buildCfg(c){
     const un=mk("span","un");un.textContent=u.name;row.appendChild(un);
     const us=mk("span","us "+(u.disabled?"uoff":"uon"));us.textContent=u.disabled?"ХААЛТТАЙ":"НЭЭЛТТЭЙ";row.appendChild(us);
     const be=mk("button","btn bi");be.textContent="✏️";
-    be.onclick=(function(unit){return function(){const n=prompt("Нэр:",unit.name);if(n){unit.name=n;buildCfg(c);}};})(u);row.appendChild(be);
+    be.onclick=(function(unit){return async function(){const n=(prompt("Нэр:",unit.name)||"").trim();if(n&&n!==unit.name){const old=unit.name;unit.name=n;if(await saveUnitMeta(unit))toast("✅ Нэр хадгалагдлаа","ts");else unit.name=old;buildCfg(c);}};})(u);row.appendChild(be);
     const bt=mk("button","btn "+(u.disabled?"bs":"bw"));bt.textContent=u.disabled?"🔓 Нээх":"🔒 Хаах";
-    bt.onclick=(function(unit){return function(){unit.disabled=!unit.disabled;buildCfg(c);};})(u);row.appendChild(bt);ul.appendChild(row);
+    bt.onclick=(function(unit){return async function(){if(!confirm(unit.code+" — "+unit.name+"\n"+(unit.disabled?"Нэгжийг нээх үү? Дахин нэвтэрч, мэдээ илгээх боломжтой болно.":"Нэгжийг хаах уу? Нэвтрэх жагсаалт, нэгдсэн дүнд харагдахгүй болно (мэдээ нь устахгүй).")))return;unit.disabled=!unit.disabled;if(await saveUnitMeta(unit))toast(unit.disabled?"🔒 Хаагдлаа":"🔓 Нээгдлээ","ts");else unit.disabled=!unit.disabled;buildCfg(c);};})(u);row.appendChild(bt);ul.appendChild(row);
   });c4.appendChild(ul);
-  const sub4=mk("div","sub");sub4.style.marginTop="10px";
-  sub4.innerHTML="<h3>➕ Шинэ нэгж</h3><div class='fr'><div class='fi'><label>Нэр</label><input id='nuN' placeholder='Нэр'></div><div class='fi'><label>Нууц үг</label><input id='nuPW' type='password' autocomplete='new-password' placeholder='6-аас доошгүй тэмдэгт'></div></div><div class='fr one'><div class='fi'><label>Код (хоосон бол автомат)</label><input id='nuC' placeholder='ШГА51...'></div></div>";
-  const b4=mk("button","btn bs");b4.textContent="➕ Нэмэх";
-  b4.onclick=()=>{
-    const n=document.getElementById("nuN").value.trim();if(!n)return toast("Нэр оруулна уу","te");
-    const pw=document.getElementById("nuPW").value.trim();if(pw.length<6)return toast("Нууц үг 6-аас доошгүй тэмдэгт байна","te");
-    let code=document.getElementById("nuC").value.trim();
-    if(!code){const nums=S.units.map(u=>parseInt(u.code.replace("ШГА",""))||0);code="ШГА"+(Math.max(...nums)+1);}
-    S.units.push({code,name:n});S.pwds[code]=pw;
-    buildCfg(c);toast("✅ "+code,"ts");
-  };sub4.appendChild(b4);c4.appendChild(sub4);
+  const sub4=mk("div");sub4.style.cssText="font-size:12px;color:var(--tx2);margin-top:10px;padding:8px 10px;background:var(--bg3);border-radius:6px";
+  sub4.textContent="➕ Шинэ нэгж нэмэх бол Claude-д хэлнэ үү — нэвтрэх эрхтэй нь хамт үүсгэнэ. ✏️ нэр засах, 🔒 хаах нь шууд хадгалагдана.";c4.appendChild(sub4);
   // Нэгж, нууц үг, шийдвэр гүйцэтгэгчдийн эрхийг нэг хэсэгт нэгтгэнэ
   {[c3,c4].forEach(x=>{const h=x.querySelector("h2");if(h)h.remove();});
    const pwHint=mk("div");pwHint.style.cssText="font-size:12.5px;color:#64748B;margin:0 0 10px";pwHint.textContent="Энд шинэ нууц үг оруулж 💾 дарахад тухайн нэгжийн хуучин нууц үг хүчингүй болно. Нэгж 🔑 товчоор өөрөө сольсон нууц үг энд харагдахгүй.";c3.insertBefore(pwHint,c3.firstChild);
@@ -4524,7 +4532,7 @@ function buildCfg(c){
    Object.keys(panes).forEach(k=>{const b=mk("button");b.type="button";b.dataset.k=k;b.textContent=labels[k];b.onclick=()=>show(k);seg.appendChild(b);});
    um.appendChild(seg);
    Object.values(panes).forEach(pn=>{pn.className="";pn.style.cssText="padding:0;border:0;background:transparent;box-shadow:none";um.appendChild(pn);});
-   show(cur);c.appendChild(collapseCard(um,!!S._umTab));}
+   show(cur);SEC.units.appendChild(collapseCard(um,true));}
 
   // AI тохиргоо
   const c5=mk("div","card");c5.innerHTML="<h2>🤖 AI тохиргоо</h2>";
@@ -4536,7 +4544,7 @@ function buildCfg(c){
   c5.appendChild(bSave);
   const bDel=mk("button","btn bx");bDel.style.cssText="margin:10px 0 0 8px";bDel.textContent="🗑️ Түлхүүр устгах";
   bDel.onclick=()=>{localStorage.removeItem("sga_ai_key");inp5.value="";toast("✅ Түлхүүр энэ төхөөрөмжөөс устлаа","ts");};c5.appendChild(bDel);
-  const n5=mk("div");n5.style.cssText="font-size:12px;color:var(--tx2);margin-top:8px";n5.textContent="Түлхүүр зөвхөн энэ хөтөч дээр хадгалагдана. Нийтийн компьютер дээр ашигласны дараа заавал устгана уу.";c5.appendChild(n5);c.appendChild(collapseCard(c5,false));c.appendChild(collapseCard(c5,false));
+  const n5=mk("div");n5.style.cssText="font-size:12px;color:var(--tx2);margin-top:8px";n5.textContent="Түлхүүр зөвхөн энэ хөтөч дээр хадгалагдана. Нийтийн компьютер дээр ашигласны дараа заавал устгана уу.";c5.appendChild(n5);SEC.notify.appendChild(collapseCard(c5,false));
 
   // Хуучин мэдээнд "аль төлөвлөгөөгөөр илгээснийг" нь (plans талбар) нөхөх — НЭГ УДАА ажиллуулах багаж
   const c7=mk("div","card");c7.innerHTML="<h2>🔧 Хуучин мэдээний төлөвлөгөө холбоосыг нөхөх</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Шинэ мэдээ илгээх бүрд систем яг аль төлөвлөгөөгөөр илгээснийг нь тэмдэглэдэг боллоо. Гэхдээ ӨМНӨ илгээгдсэн хуучин мэдээнд энэ тэмдэглэгээ байхгүй тул, зарим тохиолдолд (хуваалцсан үзүүлэлттэй үед) Нэгдсэн дүн дээр буруу харагдаж болзошгүй. Энэ товч хуучин мэдээ бүрийг шалгаж, бөглөгдсөн утгаас нь аль төлөвлөгөөнд харьяалагдахыг тооцоолж бичнэ — тоо, утга огт өөрчлөгдөхгүй, зөвхөн тэмдэглэгээ л нэмэгдэнэ.</p>";
@@ -4579,6 +4587,7 @@ function buildCfg(c){
   const bClear=mk("button","btn bd_");bClear.textContent="🗑️ Бүх мэдээг цэвэрлэх";
   bClear.onclick=()=>{if(!confirm("Бүх "+S.data.length+" мэдээг устгах уу?"))return;S.data=[];try{localStorage.removeItem("sga_data");}catch{}buildCfg(c);toast("✅ Цэвэрлэгдлаа","ts");};
   c6.appendChild(bClear);/* зөвхөн энэ төхөөрөмжийн түр хуулбарыг цэвэрлэдэг тул төөрөгдүүлэхгүйн тулд харуулахгүй */
+  showSec(S._cfgSec||"plan");
 }
 
 async function saveInds(){
@@ -4641,6 +4650,12 @@ async function savePlanFreqs(){
   try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planFreqs"),S.planFreqs);}catch(e){saveFailMsg(e);}}
 }
+// Нэгжийн нэр, хаалттай эсэхийг config/unitMeta/{код}-д хадгална (нэгжийн жагсаалт өөрөө кодонд байдаг)
+async function saveUnitMeta(u){
+  if(!(fbDB&&window._set))return false;
+  try{await window._set(window._r(fbDB,"config/unitMeta/"+u.code),{name:u.name,disabled:!!u.disabled});return true;}catch(e){saveFailMsg(e);return false;}
+}
+function applyUnitMeta(m){if(!m)return;S.units.forEach(u=>{const x=m[u.code];if(!x)return;if(x.name)u.name=x.name;u.disabled=!!x.disabled;});}
 async function savePlanHints(){
   try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planHints"),S.planHints);}catch(e){saveFailMsg(e);}}
