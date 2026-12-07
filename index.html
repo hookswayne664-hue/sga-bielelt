@@ -601,7 +601,7 @@ const DINDS=[
 ];
 const DPLANS=["АД №01","АД №02","ХЗДХС 01","Эрс сайжруулах","ЗГ 2024-2028","Алсын Харааа-2050","2026-2030","Өргөдөл, гомдлын нэгжийн судалгаа"];
 
-let S={units:[...UNITS],inds:[...DINDS],plans:[...DPLANS],pwds:{},data:[],archives:[],user:null,tab:"",unread:0,lockedPeriods:[],activePlans:[],activeSurveys:{},surveyResps:{},planHints:{},planDocs:{},planFreqs:{},planActivatedAt:{},telegramLinks:{},planDeadlines:{},planModes:{},dist:{}};
+let S={units:[...UNITS],inds:[...DINDS],plans:[...DPLANS],pwds:{},data:[],archives:[],user:null,tab:"",unread:0,lockedPeriods:[],activePlans:[],activeSurveys:{},surveyResps:{},planHints:{},planDocs:{},planFreqs:{},planActivatedAt:{},telegramLinks:{},planDeadlines:{},planDeadlinesOff:{},planModes:{},dist:{}};
 
 // ===== ТОЙРОГООР МЭДЭЭ АВАХ =====
 // Нэгж → тойргийн дугаарын муж (нийт 304 тойрог, 48 нэгж). ШГА01, ШГА15-д тойрог байхгүй.
@@ -798,6 +798,7 @@ async function initLogin(){
   try{const ldi=localStorage.getItem("sga_dist");if(ldi)S.dist=JSON.parse(ldi)||{};}catch{}
   try{const ltg=localStorage.getItem("sga_telegram");if(ltg)S.telegramLinks=JSON.parse(ltg)||{};}catch{}
   try{const lpd=localStorage.getItem("sga_planDeadlines");if(lpd)S.planDeadlines=JSON.parse(lpd)||{};}catch{}
+  try{const lpo=localStorage.getItem("sga_planDeadlinesOff");if(lpo)S.planDeadlinesOff=JSON.parse(lpo)||{};}catch{}
   const sel=document.getElementById("lC");
   S.units.filter(u=>!u.disabled).forEach(u=>{const o=document.createElement("option");o.value=u.code;o.textContent=u.code+" — "+u.name;sel.appendChild(o);});
   const pf=document.getElementById("lP");pf.value="";
@@ -843,6 +844,7 @@ async function bootLoad(){
       if(stg&&stg.exists&&stg.exists()&&stg.val()){S.telegramLinks=stg.val();try{localStorage.setItem("sga_telegram",JSON.stringify(S.telegramLinks));}catch{}}
       const spd=await window._get(window._r(fbDB,"config/planDeadlines"));
       if(spd&&spd.exists&&spd.exists()&&spd.val()){S.planDeadlines=spd.val();try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}}
+      try{const spo=await window._get(window._r(fbDB,"config/planDeadlinesOff"));S.planDeadlinesOff=(spo&&spo.exists&&spo.exists()&&spo.val())||{};try{localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}}catch{}
       const skp=await window._get(window._r(fbDB,"config/kpi"));
       if(skp&&skp.exists&&skp.exists()&&skp.val()){S.kpi=skp.val();try{localStorage.setItem("sga_kpi",JSON.stringify(S.kpi));}catch{}}
     }catch{}
@@ -4198,15 +4200,16 @@ function buildCfg(c){
   tgTw.appendChild(tgTbl);tgC.appendChild(tgTw);SEC.notify.appendChild(collapseCard(tgC,true));
   // Төлөвлөгөө бүрийн хугацаа (Telegram-аар автомат сануулга явуулах өдөр)
   const dlC=mk("div","card");
-  dlC.innerHTML="<h2>⏰ Төлөвлөгөөний хугацаа — Telegram сануулга</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө бүрт хэдэн өдөр дуустал бөглөх ёстойг тохируулна. Тухайн өдөр, мөн нэг өдрийн өмнө Telegram групп руу автоматаар сануулга очно (өдөр бүр шалгагдана).</p>";
+  dlC.innerHTML="<h2>⏰ Төлөвлөгөөний хугацаа — Telegram сануулга</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө бүрт хэдэн өдөр дуустал бөглөх ёстойг тохируулна. Тухайн өдөр, мөн нэг өдрийн өмнө Telegram групп руу автоматаар сануулга очно (өдөр бүр шалгагдана). Биелэлт авах шаардлагагүй болсон төлөвлөгөөний сануулгыг <b>⛔ Унтраах</b> товчоор зогсооно — тохируулсан өдөр нь хадгалагдаж үлдэх тул дахин асаахад бэлэн.</p>";
   const dlTw=mk("div","tw"),dlTbl=mk("table");
-  dlTbl.innerHTML="<tr><th>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th></tr>";
+  dlTbl.innerHTML="<tr><th>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th><th>Сануулга</th></tr>";
   const weekDays=[["0","Ням"],["1","Даваа"],["2","Мягмар"],["3","Лхагва"],["4","Пүрэв"],["5","Баасан"],["6","Бямба"]];
   S.plans.forEach(pl=>{
     const freq=S.planFreqs[pl]||"week";
     const freqLbl=freq==="week"?"7 хоног":freq==="month"?"Сар бүр":freq==="quarter"?"Улирал бүр":"Жил бүр";
-    const cur=S.planDeadlines[pl];
-    const tr=mk("tr");
+    const isOn=!!S.planDeadlines[pl];
+    const cur=S.planDeadlines[pl]||(S.planDeadlinesOff||{})[pl];
+    const tr=mk("tr");if(!isOn)tr.style.opacity=".55";
     const td1=mk("td");td1.innerHTML="<b>"+pl+"</b>";tr.appendChild(td1);
     const td2=mk("td");td2.textContent=freqLbl;tr.appendChild(td2);
     const td3=mk("td");
@@ -4230,6 +4233,20 @@ function buildCfg(c){
     };})(pl,"dl_"+pl.replace(/[^a-zA-Zа-яА-ЯөӨүҮ0-9]/g,"_"));
     td4.appendChild(bs);
     tr.appendChild(td4);
+    // Сануулга асаах/унтраах — унтраахад сануулга илгээгч уншдаг жагсаалтаас хасагдана
+    const td5=mk("td");td5.style.whiteSpace="nowrap";
+    if(isOn){
+      const st=mk("span");st.style.cssText="font-size:12px;color:var(--gr);font-weight:600;margin-right:6px";st.textContent="🔔 Явна";td5.appendChild(st);
+      if(!S.activePlans.includes(pl)){const w=mk("div");w.style.cssText="font-size:11px;color:var(--or);margin-top:3px";w.textContent="⚠️ Төлөвлөгөө идэвхгүй боловч сануулга явж байна";td5.appendChild(w);}
+      const bo=mk("button","btn bx");bo.style.cssText="font-size:12px;padding:4px 8px";bo.textContent="⛔ Унтраах";
+      bo.onclick=(function(plan){return async function(){if(!confirm("«"+plan+"» төлөвлөгөөний Telegram сануулгыг зогсоох уу?"))return;await setReminderOn(plan,false);buildCfg(c);};})(pl);
+      td5.insertBefore(bo,td5.children[1]||null);
+    } else if(cur){
+      const st=mk("span");st.style.cssText="font-size:12px;color:var(--tx3);margin-right:6px";st.textContent="🔕 Унтраалттай";td5.appendChild(st);
+      const bn=mk("button","btn bs");bn.style.cssText="font-size:12px;padding:4px 8px";bn.textContent="🔔 Асаах";
+      bn.onclick=(function(plan){return async function(){await setReminderOn(plan,true);buildCfg(c);};})(pl);td5.appendChild(bn);
+    } else {td5.innerHTML="<span style='font-size:12px;color:var(--tx3)'>— өдөр сонгоогүй —</span>";}
+    tr.appendChild(td5);
     dlTbl.appendChild(tr);
   });
   dlTw.appendChild(dlTbl);dlC.appendChild(dlTw);const dlDet=collapseCard(dlC,false);
@@ -4615,8 +4632,32 @@ async function saveTelegramLink(unitCode,url){
 async function sendTelegramNotify(text){
   try{await api("sendTelegram",{text});}catch(e){console.warn("[SGA] Telegram notify FAIL:",e);}
 }
+// Сануулга унтраах/асаах: унтраахад planDeadlines-ээс хасаж planDeadlinesOff-д хадгална (сануулга илгээгч
+// зөвхөн planDeadlines-ийг уншдаг тул сануулга явахаа болино); асаахад буцааж шилжүүлнэ.
+async function setReminderOn(plan,on){
+  S.planDeadlinesOff=S.planDeadlinesOff||{};
+  const from=on?S.planDeadlinesOff:S.planDeadlines,to=on?S.planDeadlines:S.planDeadlinesOff;
+  if(!from[plan])return;
+  const bk={d:{...S.planDeadlines},o:{...S.planDeadlinesOff}};
+  to[plan]=from[plan];delete from[plan];
+  try{
+    if(fbDB&&window._set){
+      await window._set(window._r(fbDB,"config/planDeadlines"),S.planDeadlines);
+      await window._set(window._r(fbDB,"config/planDeadlinesOff"),S.planDeadlinesOff);
+    }
+  }catch(e){S.planDeadlines=bk.d;S.planDeadlinesOff=bk.o;saveFailMsg(e);return;}
+  try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}
+  toast(on?"🔔 «"+plan+"» сануулга асаалаа":"⛔ «"+plan+"» сануулга зогслоо","ts");
+}
 async function savePlanDeadline(plan,day){
-  if(day===null||day===undefined||day===""){delete S.planDeadlines[plan];}
+  // Унтраалттай байсан бол шинэ өдрийг унтраалттай хэвээр нь хадгална
+  if(S.planDeadlinesOff&&S.planDeadlinesOff[plan]&&!(day===null||day===undefined||day==="")){
+    S.planDeadlinesOff[plan]={day:Number(day)};
+    try{localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}
+    if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planDeadlinesOff"),S.planDeadlinesOff);}catch(e){saveFailMsg(e);}}
+    return;
+  }
+  if(day===null||day===undefined||day===""){delete S.planDeadlines[plan];if(S.planDeadlinesOff)delete S.planDeadlinesOff[plan];}
   else{S.planDeadlines[plan]={day:Number(day)};}
   try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}
   if(fbDB&&window._set){
