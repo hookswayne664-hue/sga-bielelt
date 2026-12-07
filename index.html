@@ -4312,7 +4312,9 @@ function buildCfg(c){
     const sg=document.getElementById("niSG").value.trim()||undefined;
     S.inds.push({id:"i"+Date.now(),name:n,type:t,freq:f,plans:p?[p]:[],subgroup:sg});
     saveInds();buildCfg(c);toast("✅ Нэмэгдлээ","ts");
-  };sub1.appendChild(b1);c1.appendChild(sub1);c.appendChild(collapseCard(c1,true));
+  };sub1.appendChild(b1);c1.appendChild(sub1);
+  c1.appendChild(buildBulkIndImport(c));
+  c.appendChild(collapseCard(c1,true));
 
   // Төлөвлөгөөнүүд
   const c2=mk("div","card");
@@ -4642,6 +4644,159 @@ async function savePlanFreqs(){
 async function savePlanHints(){
   try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planHints"),S.planHints);}catch(e){saveFailMsg(e);}}
+}
+// ===== АЛБАН ДААЛГАВРААС ОЛНООР ОРУУЛАХ =====
+// Word (.docx) эсвэл Excel файлаас шалгуур үзүүлэлтүүдийг уншиж, давтамж/хэлбэр/дэд бүлгийг таниад урьдчилан
+// харуулна; админ шалгаж засаад нэг товчоор бүгдийг нэмнэ. Хүснэгт байвал хүснэгтээс, үгүй бол заалт бүрээс.
+function guessFreq(s){s=String(s||"").toLowerCase();if(/7\s*хоног|долоо\s*хоног|7 хон/.test(s))return"week";if(/улирал/.test(s))return"quarter";if(/хагас\s*жил|жил/.test(s))return"year";if(/сар/.test(s))return"month";return"";}
+function guessType(s){s=String(s||"").toLowerCase();if(/хувь|%/.test(s))return"pct";if(/мөнгө|төгрөг|₮/.test(s))return"money";if(/текст|тайлбар|бичвэр|биелэлт/.test(s))return"text";if(/тоо/.test(s))return"num";return"";}
+const SECT_RE=/^(Нэг|Хоёр|Гурав|Гүрав|Дөрөв|Тав|Зургаа|Долоо|Найм|Ес|Арав)\s*\.\s*(.*)$/i;
+// «Ажлын бүртгэл» сайтын Word төлөвлөгөөний хүснэгт уншигчаас (v168) авав: нэгдсэн нүд (rowspan/colspan),
+// 2 түвшний гарчиг, баганын дугаарын мөр, бүлгийн мөрийг зөв танина.
+async function loadMammoth(){if(window.mammoth)return;await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+function ptNorm(s){return String(s||"").replace(/\s+/g," ").trim();}
+function ptTableGrid(tbl){
+  const grid=[],rows=tbl.querySelectorAll(":scope > thead > tr, :scope > tbody > tr, :scope > tr");
+  for(let r=0;r<rows.length;r++){
+    if(!grid[r])grid[r]=[];
+    let c=0;const cells=rows[r].children;
+    for(let k=0;k<cells.length;k++){
+      while(grid[r][c]!==undefined)c++;
+      const v=ptNorm(cells[k].textContent),cs=+cells[k].getAttribute("colspan")||1,rs=+cells[k].getAttribute("rowspan")||1;
+      for(let dr=0;dr<rs;dr++){if(!grid[r+dr])grid[r+dr]=[];for(let dc=0;dc<cs;dc++)grid[r+dr][c+dc]=(dc===0?v:"\u0000");}
+      c+=cs;
+    }
+  }
+  return grid.map(row=>{const o=[];for(let i=0;i<row.length;i++)o.push(row[i]===undefined?"":row[i]);return o;});
+}
+const PT_KW=/арга\s*хэмжээ|хугацаа|давтамж|хариуцах|шалгуур|үзүүлэлт|д\/д|^№$|үр\s*дүн|гүйцэтгэх|хэлбэр|асуулт|заалт/i;
+function ptRole(label){
+  const l=label.toLowerCase();
+  if(/^(д\/?д|№|д\.\s*д\.?|дд)$/.test(l))return"num";
+  if(/хэлбэр|төрөл/.test(l))return"type";
+  if(/давтамж|хугацаа/.test(l))return"freq";
+  if(/бүлэг|чиглэл/.test(l))return"group";
+  if(/арга\s*хэмжээ|асуулт|заалт|хэрэгжүүлэх\s*ажил/.test(l))return"text";
+  if(/шалгуур|үзүүлэлт|үр\s*дүн/.test(l))return"criteria";
+  return"other";
+}
+// grid (мөр × багана) → [{name,freq,type,subgroup}]
+function gridToItems(g){
+  if(g.length<2)return[];
+  let h=-1;for(let r=0;r<Math.min(4,g.length);r++){if(g[r].filter(c=>PT_KW.test(c)).length>=1){h=r;break;}}
+  if(h<0)return[];
+  const labels=g[h].map(c=>c==="\u0000"?"":c);let start=h+1;
+  while(g[start]&&g[start].some(c=>/^\d{1,2}$/.test(c))&&g[start].every((c,i)=>!c||c==="\u0000"||/^\d{1,2}$/.test(c)||c===g[h][i]))start++;
+  const roles=labels.map(ptRole);
+  let textCol=roles.indexOf("text");
+  // «Арга хэмжээ» байхгүй бол «Шалгуур үзүүлэлт» нь өөрөө асуулт болно
+  if(textCol<0){textCol=roles.indexOf("criteria");if(textCol>=0)roles[textCol]="text";}
+  if(textCol<0){let best=-1,bl=0;labels.forEach((l,i)=>{if(roles[i]!=="other")return;const len=g.slice(start).reduce((a,row)=>a+((row[i]||"").length),0);if(len>bl){bl=len;best=i;}});if(best<0)return[];textCol=best;}
+  const ci=roles.indexOf("criteria"),fi=roles.indexOf("freq"),ti=roles.indexOf("type"),gi=roles.indexOf("group");
+  const out=[];let grp="";
+  for(let ri=start;ri<g.length;ri++){
+    const row=g[ri],vals=row.filter(c=>c&&c!=="\u0000");if(!vals.length)continue;
+    const uniq=vals.filter((v,i,a)=>a.indexOf(v)===i);
+    if(uniq.length===1&&uniq[0].length>2&&!/^\d+\.?$/.test(uniq[0])&&(row.some(c=>c==="\u0000")||row.indexOf(uniq[0])!==textCol)){grp=uniq[0].replace(/[:：]\s*$/,"").slice(0,200);continue;}
+    if(row.filter(c=>c&&c!=="\u0000"&&c.length<90&&PT_KW.test(c)).length>=2)continue; // давхар гарчгийн мөр
+    const text=row[textCol]||"";if(!text||text==="\u0000"||/^\d+[.)]?$/.test(text))continue;
+    const crit=ci>-1&&row[ci]&&row[ci]!=="\u0000"?row[ci]:"";
+    const fr=fi>-1?row[fi]:"",ty=ti>-1?row[ti]:"";
+    out.push({name:text.slice(0,600)+(crit?" — Шалгуур: "+crit:""),freq:guessFreq(fr),type:guessType(ty)||guessType(crit),subgroup:(gi>-1&&row[gi]&&row[gi]!=="\u0000"?row[gi]:"")||grp});
+  }
+  return out;
+}
+function rowsToItems(rows){return gridToItems(rows.map(r=>r.map(c=>ptNorm(c))));}
+// Хүснэгтгүй албан даалгавар: «Нэг. … чиглэлээр:» гарчгийг дэд бүлэг, доорх заалт (догол / дугаарласан мөр) бүрийг үзүүлэлт болгоно
+function proseToItems(doc){
+  const els=[...doc.querySelectorAll("p,li")].filter(e=>!e.closest("table")&&!(e.tagName==="P"&&e.closest("li")));
+  const out=[];let grp="",started=false;
+  els.forEach(e=>{
+    let p;if(e.tagName==="LI"){const cl=e.cloneNode(true);cl.querySelectorAll("ol,ul").forEach(x=>x.remove());p=ptNorm(cl.textContent);}else p=ptNorm(e.textContent);if(!p)return;
+    if(SECT_RE.test(p)){grp=p.replace(/[:：]\s*$/,"");started=true;return;}
+    if(/^(дарга|ерөнхий|гарын|тамга)/i.test(p)||/ДАРГА\s|[А-ЯӨҮЁ]\.[А-ЯӨҮЁ][а-яөүё]+\s*$/.test(p))return;
+    if(p.length>=40&&(started||e.tagName==="LI"))out.push({name:p.replace(/^\d+[.)]\s*/,"").replace(/[;.]\s*$/,"").slice(0,600),freq:guessFreq((p.match(/(7 хоног|долоо хоног|сар бүр|улирал бүр|жил бүр)/i)||[])[0]),type:"",subgroup:grp});
+  });
+  return out;
+}
+async function docxToItems(buf){
+  await loadMammoth();
+  const r=await mammoth.convertToHtml({arrayBuffer:buf});
+  const doc=new DOMParser().parseFromString("<div>"+(r.value||"")+"</div>","text/html");
+  let best=[];
+  doc.querySelectorAll("table").forEach(t=>{if(t.parentElement&&t.parentElement.closest("table"))return;const it=gridToItems(ptTableGrid(t));if(it.length>best.length)best=it;});
+  const res=best.length?best:proseToItems(doc);
+  const seen=new Set();return res.filter(x=>{if(seen.has(x.name))return false;seen.add(x.name);return true;});
+}
+async function readIndFile(file){
+  if(/\.xlsx?$|\.csv$/i.test(file.name)){
+    await loadSheetJS();const wb=XLSX.read(await file.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
+    return rowsToItems(XLSX.utils.sheet_to_json(ws,{header:1,defval:""}).map(r=>r.map(c=>String(c).replace(/\s+/g," ").trim())));
+  }
+  return docxToItems(await file.arrayBuffer());
+}
+function buildBulkIndImport(c){
+  const sub=mk("div","sub");sub.style.marginTop="14px";
+  sub.innerHTML="<h3>📥 Албан даалгавраас олноор оруулах</h3><p style='font-size:12px;color:var(--tx2);margin:0 0 10px 0'>Албан даалгавар, төлөвлөгөөний Word (.docx) эсвэл Excel файлаа оруулна. Хүснэгттэй бол мөр бүрийг, хүснэгтгүй бол заалт бүрийг шалгуур үзүүлэлт болгож уншина. Давтамж, хэлбэрийг доор нэг дор шалгаж засаад нэмнэ. Хамгийн зөв уншуулахын тулд <a href='zagvar-shalguur-uzuulelt.docx' download style='color:var(--bl2)'>📄 загварын хүснэгт</a>-ээр бэлдэж болно.</p>";
+  const fr=mk("div","fr");
+  const fp=mk("div","fi");fp.innerHTML="<label>Аль төлөвлөгөөнд</label>";
+  const ps=mk("select");ps.style.cssText="width:100%";
+  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);ps.appendChild(o);});
+  const oNew=mk("option");oNew.value="__new__";oNew.textContent="➕ Шинэ төлөвлөгөө үүсгэх...";ps.appendChild(oNew);
+  fp.appendChild(ps);fr.appendChild(fp);
+  const fn=mk("div","fi");fn.style.display="none";fn.innerHTML="<label>Шинэ төлөвлөгөөний нэр</label><input placeholder='жишээ: АД №03'>";fr.appendChild(fn);
+  ps.onchange=()=>{fn.style.display=ps.value==="__new__"?"":"none";};
+  const ff=mk("div","fi");ff.innerHTML="<label>Файл</label>";const inp=mk("input");inp.type="file";inp.accept=".docx,.xlsx,.xls,.csv";ff.appendChild(inp);fr.appendChild(ff);
+  sub.appendChild(fr);
+  const prev=mk("div");sub.appendChild(prev);
+  inp.onchange=async()=>{
+    const file=inp.files[0];if(!file)return;
+    prev.innerHTML="<div class='empty'>⏳ Уншиж байна...</div>";
+    let items;try{items=await readIndFile(file);}catch(e){prev.innerHTML="";return toast("❌ Файлыг уншиж чадсангүй — .docx эсвэл .xlsx файл оруулна уу","te");}
+    if(!items.length){prev.innerHTML="<div class='empty'>Шалгуур үзүүлэлт олдсонгүй. Загварын хүснэгтээр бэлдээд дахин оруулна уу.</div>";return;}
+    const plan0=ps.value==="__new__"?"":ps.value;
+    const defF=(plan0&&S.planFreqs[plan0])||"quarter";
+    items.forEach(it=>{it.on=true;if(!it.freq)it.freq=defF;if(!it.type)it.type=guessType(it.name)==="pct"?"pct":"text";});
+    const fOpts=[["week","7 хоног"],["month","Сар бүр"],["quarter","Улирал бүр"],["year","Жил бүр"]],tOpts=[["num","Тоо"],["money","Мөнгөн дүн"],["pct","Хувь"],["text","Текст"]];
+    const sel=(opts,v)=>"<select style='font-size:12px;padding:3px'>"+opts.map(([k,l])=>"<option value='"+k+"'"+(k===v?" selected":"")+">"+l+"</option>").join("")+"</select>";
+    prev.innerHTML="";
+    const top=mk("div");top.style.cssText="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 6px 0;font-size:12px";
+    top.innerHTML="<b>"+items.length+" үзүүлэлт олдлоо.</b> Бүгдийн давтамж: "+sel(fOpts,"")+" хэлбэр: "+sel(tOpts,"");
+    const [allF,allT]=top.querySelectorAll("select");[allF,allT].forEach(s=>{const o=mk("option");o.value="";o.textContent="—";s.insertBefore(o,s.firstChild);s.value="";});
+    prev.appendChild(top);
+    const tw=mk("div","tw");tw.style.cssText="max-height:420px;overflow:auto";const tb=mk("table");
+    tb.innerHTML="<tr><th></th><th style='text-align:left'>Шалгуур үзүүлэлт</th><th>Давтамж</th><th>Хэлбэр</th><th style='text-align:left'>Дэд бүлэг</th></tr>";
+    items.forEach(it=>{
+      const tr=mk("tr");
+      tr.innerHTML="<td><input type='checkbox' checked></td><td><textarea rows='2' style='width:100%;min-width:260px;font-size:12px'></textarea></td><td>"+sel(fOpts,it.freq)+"</td><td>"+sel(tOpts,it.type)+"</td><td><input style='font-size:12px;min-width:140px'></td>";
+      const [cb]=tr.querySelectorAll("input[type=checkbox]"),ta=tr.querySelector("textarea"),[sF,sT]=tr.querySelectorAll("select"),ig=tr.querySelectorAll("input")[1];
+      ta.value=it.name;ig.value=it.subgroup||"";
+      cb.onchange=()=>{it.on=cb.checked;tr.style.opacity=cb.checked?1:.4;};ta.oninput=()=>{it.name=ta.value.trim();};
+      sF.onchange=()=>{it.freq=sF.value;};sT.onchange=()=>{it.type=sT.value;};ig.oninput=()=>{it.subgroup=ig.value.trim();};
+      it._sF=sF;it._sT=sT;tb.appendChild(tr);
+    });
+    allF.onchange=()=>{if(allF.value)items.forEach(it=>{it.freq=allF.value;it._sF.value=allF.value;});};
+    allT.onchange=()=>{if(allT.value)items.forEach(it=>{it.type=allT.value;it._sT.value=allT.value;});};
+    tw.appendChild(tb);prev.appendChild(tw);
+    const go=mk("button","btn bp");go.style.cssText="margin-top:10px;width:100%";go.textContent="✅ Сонгосон үзүүлэлтүүдийг нэмэх";
+    go.onclick=async()=>{
+      let plan=ps.value;
+      if(plan==="__new__"){plan=fn.querySelector("input").value.trim();if(!plan)return toast("Шинэ төлөвлөгөөний нэрийг бичнэ үү","te");if(S.plans.includes(plan))return toast("Ийм нэртэй төлөвлөгөө аль хэдийн байна","te");}
+      const pick=items.filter(it=>it.on&&it.name);if(!pick.length)return toast("Нэг ч үзүүлэлт сонгоогүй байна","te");
+      const exist=new Set(S.inds.filter(i=>(i.plans||[]).includes(plan)).map(i=>i.name.trim()));
+      const fresh=pick.filter(it=>!exist.has(it.name.trim()));
+      if(!confirm("«"+plan+"» төлөвлөгөөнд "+fresh.length+" үзүүлэлт нэмэх үү?"+(pick.length-fresh.length?"\n("+(pick.length-fresh.length)+" нь аль хэдийн байгаа тул алгасна)":"")))return;
+      if(!S.plans.includes(plan)){S.plans.push(plan);savePlans();}
+      const fq={};fresh.forEach(it=>{fq[it.freq]=(fq[it.freq]||0)+1;});
+      if(!S.planFreqs[plan]){S.planFreqs[plan]=Object.entries(fq).sort((a,b)=>b[1]-a[1])[0][0];await savePlanFreqs();}
+      const t0=Date.now();
+      fresh.forEach((it,k)=>{const o={id:"i"+(t0+k),name:it.name,type:it.type,freq:it.freq,plans:[plan]};if(it.subgroup)o.subgroup=it.subgroup;S.inds.push(o);});
+      await saveInds();
+      toast("✅ «"+plan+"» — "+fresh.length+" үзүүлэлт нэмэгдлээ","ts");buildCfg(c);
+    };
+    prev.appendChild(go);
+  };
+  return sub;
 }
 // ===== ҮНДЭСЛЭЛ — төлөвлөгөө ямар албан даалгавар / үүргийн хүрээнд авч буйг, эх хувийн хамт =====
 // config/planDocs[төлөвлөгөө] = {title, info, fileName, size, fid}; файл өөрөө config/planDocFiles/{fid}-д
