@@ -3894,11 +3894,11 @@ function sv2TargetRow(get,set){
 function sv2GateCard(c){
   const g=mk("div","card");g.style.cssText="border:2px dashed "+(sv2Open()?"var(--gn)":"var(--or)");
   g.innerHTML=sv2Open()
-    ?"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'><b style='color:var(--gn)'>🔓 Шинэ судалгааны боломжууд нэгжүүдэд нээлттэй</b><span style='font-size:12px;color:var(--tx2)'>Нэгжүүд хугацаа, улирлын Excel судалгааг харж байна.</span></div>"
-    :"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'><b style='color:var(--or)'>🔒 Шинэ боломжууд одоогоор ЗӨВХӨН ТАНД харагдана</b><span style='font-size:12px;color:var(--tx2)'>Хугацаа, улирлын Excel судалгааг нэгжүүд харахгүй. Цахим бүртгэлээс зөвшөөрөл авсны дараа нэг товчоор нээнэ.</span></div>";
+    ?"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'><b style='color:var(--gn)'>🔓 Шинэ судалгааны боломжууд нэгжүүдэд нээлттэй</b><span style='font-size:12px;color:var(--tx2)'>Нэгжүүд яаралтай судалгааны хугацааг харж, Telegram мэдэгдэл, сануулга явж байна.</span></div>"
+    :"<div style='display:flex;align-items:center;gap:10px;flex-wrap:wrap'><b style='color:var(--or)'>🔒 Шинэ боломжууд одоогоор ЗӨВХӨН ТАНД харагдана</b><span style='font-size:12px;color:var(--tx2)'>Яаралтай судалгааны хугацаа, Telegram мэдэгдлийг нэгжүүд хараахан харахгүй. Нээх бол доорх товчийг дарна.</span></div>";
   const b=mk("button","btn "+(sv2Open()?"bx":"bs"));b.style.marginTop="8px";b.textContent=sv2Open()?"🔒 Нэгжүүдээс дахин нуух":"🔓 Нэгжүүдэд нээх";
   b.onclick=async()=>{
-    if(!confirm(sv2Open()?"Шинэ судалгааны боломжуудыг нэгжүүдээс нуух уу?":"Улирлын Excel судалгаа, хугацааг нэгжүүдэд харуулах уу?"))return;
+    if(!confirm(sv2Open()?"Шинэ судалгааны боломжуудыг нэгжүүдээс нуух уу?":"Яаралтай судалгааны хугацаа, Telegram мэдэгдлийг нэгжүүдэд нээх үү?"))return;
     sv2().open=!sv2Open();b.disabled=true;
     if(await sv2Save())toast(sv2Open()?"🔓 Нэгжүүдэд нээгдлээ":"🔒 Нэгжүүдээс нуугдлаа","ts");else sv2().open=!sv2Open();
     renderTab("survey");
@@ -3909,7 +3909,7 @@ function tSurvey(c){
   if(!S._svMode)S._svMode="urgent";
   sv2GateCard(c);
   const sw=mk("div");sw.style.cssText="display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap";
-  [["urgent","🚨 Яаралтай судалгаа"],["xls","📅 Улирлын Excel судалгаа"]].forEach(([k,l])=>{const b=mk("button","btn "+(S._svMode===k?"bp":"bx"));b.style.cssText="padding:10px 16px;font-size:14px";b.textContent=l;b.onclick=()=>{S._svMode=k;renderTab("survey");};sw.appendChild(b);});
+  [["urgent","🚨 Яаралтай судалгаа"],["xls","📅 Улирлын Excel (түр зогссон)"]].forEach(([k,l])=>{const b=mk("button","btn "+(S._svMode===k?"bp":"bx"));b.style.cssText="padding:10px 16px;font-size:14px";b.textContent=l;b.onclick=()=>{S._svMode=k;renderTab("survey");};sw.appendChild(b);});
   c.appendChild(sw);
   if(S._svMode==="xls")tSurveyXls(c);else tSurveyUrgent(c);
 }
@@ -4127,6 +4127,7 @@ async function sv2Zip(rd){
 }
 function tSurveyXls(c){
   const st=sv2();
+  if(!SV2_XLS_UNITS){const n=mk("div","card");n.style.cssText="border:2px dashed var(--or)";n.innerHTML="<b style='color:var(--or)'>⏸ Түр зогссон — нэгжүүдэд огт харагдахгүй.</b> <span style='font-size:12px;color:var(--tx2)'>Зөвхөн танд туршиж үзэхэд үлдээсэн. Нэгжүүд зөвхөн яаралтай судалгааг харна.</span>";c.appendChild(n);}
   // 1. Загвар
   const c1=mk("div","card");c1.innerHTML="<h2>1. 📄 Загвар Excel</h2><p class='dlead' style='margin-bottom:10px'>Загвараа нэг удаа оруулна. Улирал бүр нэгжүүд энэ загвараар бөглөж ирүүлнэ. <b>Нэгтгэл</b> хуудсууд нүд нүдээрээ нэмэгдэнэ, <b>Бүртгэл</b> хуудсууд нэгж бүрийн мөрөөр дараалан нийлнэ.</p>";
   if(st.tmpl){
@@ -4179,7 +4180,7 @@ function tSurveyXls(c){
     c2.appendChild(fr);
     let tgt=null;c2.appendChild(sv2TargetRow(()=>tgt,v=>tgt=v));
     let tgC=null;
-    if(sv2Open()){const tl=mk("label");tl.style.cssText="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer";tgC=mk("input");tgC.type="checkbox";tgC.checked=true;tl.appendChild(tgC);tl.appendChild(document.createTextNode("📣 Telegram группт мэдэгдэх (хугацаа дуусахаас 1 хоногийн өмнө сануулга ч явна)"));c2.appendChild(tl);}
+    if(SV2_XLS_UNITS&&sv2Open()){const tl=mk("label");tl.style.cssText="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer";tgC=mk("input");tgC.type="checkbox";tgC.checked=true;tl.appendChild(tgC);tl.appendChild(document.createTextNode("📣 Telegram группт мэдэгдэх (хугацаа дуусахаас 1 хоногийн өмнө сануулга ч явна)"));c2.appendChild(tl);}
     const b=mk("button","btn bs");b.style.cssText="padding:10px 18px;font-size:14px";b.textContent="▶ Нээх";
     b.onclick=async()=>{
       const title=ti.value.trim();if(!title){toast("Нэр оруулна уу","te");return;}
@@ -4188,7 +4189,7 @@ function tSurveyXls(c){
       if(!st.rounds[rid].units)delete st.rounds[rid].units;
       if(await sv2Save()){
         toast("▶ «"+title+"» нээгдлээ"+(sv2Open()?"":" (нэгжүүдэд нээгээгүй тул одоогоор зөвхөн танд харагдана)"),"ts");
-        if(sv2Open()&&tgC&&tgC.checked&&!SGA_TEST)sendTelegramNotify("📅 Улирлын судалгаа нээгдлээ: "+title+(di.value?"\n⏰ Хугацаа: "+di.value.replace(/-/g,".")+" хүртэл":"")+"\n🎯 "+targetLabel(tgt)+"\nСайтын «Мэдээ оруулах» хэсгээс загвараа татаж, бөглөсөн Excel-ээ оруулна уу.");
+        if(SV2_XLS_UNITS&&sv2Open()&&tgC&&tgC.checked&&!SGA_TEST)sendTelegramNotify("📅 Улирлын судалгаа нээгдлээ: "+title+(di.value?"\n⏰ Хугацаа: "+di.value.replace(/-/g,".")+" хүртэл":"")+"\n🎯 "+targetLabel(tgt)+"\nСайтын «Мэдээ оруулах» хэсгээс загвараа татаж, бөглөсөн Excel-ээ оруулна уу.");
         renderTab("survey");}
       else delete st.rounds[rid];
     };
@@ -4244,7 +4245,7 @@ async function sv2Reminders(){
     try{await window._set(window._r(fbDB,"survey/active/"+sv.id+"/remindSent"),Date.now());sv.remindSent=Date.now();}catch(e){continue;}
     sendTelegramNotify("⏰ Сануулга: «"+sv.title+"» яаралтай судалгааны хугацаа "+(n?"маргааш":"өнөөдөр")+" ("+sv.deadline.replace(/-/g,".")+") дуусна.\nБөглөөгүй "+miss.length+" нэгж: "+miss.map(u=>u.code).join(", "));
   }
-  for(const rd of Object.values(sv2().rounds).filter(r=>r.status==="open")){
+  for(const rd of Object.values(sv2().rounds).filter(r=>SV2_XLS_UNITS&&r.status==="open")){
     const n=sv2Days(rd.deadline);if(n===null||n<0||n>1||rd.remindSent)continue;
     const resps=await sv2LoadResps(rd.id);const miss=svUnits(rd).filter(u=>!resps[u.code]);if(!miss.length)continue;
     rd.remindSent=Date.now();if(!(await sv2Save())){delete rd.remindSent;continue;}
@@ -4465,8 +4466,10 @@ async function sv2LiveView(box,rd,resps,units){
 }
 
 // Нэгжийн «Мэдээ оруулах» дээрх улирлын судалгааны мэдэгдэл — зөвхөн нээсэн үед
+// Улирлын Excel судалгаа түр зогссон (2026.12.07, эзэмшигчийн шийдвэр): нэгжүүдэд ОГТ харагдахгүй. Дахин нээх бол SV2_XLS_UNITS=true.
+const SV2_XLS_UNITS=false;
 function sv2UnitBanner(card){
-  if(!sv2Open()||!S.user||S.user.isAdmin||!sv2().tmpl)return;
+  if(!SV2_XLS_UNITS||!sv2Open()||!S.user||S.user.isAdmin||!sv2().tmpl)return;
   Object.values(sv2().rounds).filter(r=>r.status==="open"&&svForMe(r)).forEach(rd=>{
     const own=(S._sv2Own||{})[rd.id];
     const bn=mk("div","card");bn.style.cssText="border:2px solid var(--bl);margin-bottom:12px";
