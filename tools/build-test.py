@@ -9,7 +9,7 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-ASSETS = r"(intro\d?\.(?:mp4|m4a)|logo\.png|emblem\.webp|flag-mn\.svg|icon-[a-z0-9]+\.png|manifest\.json)"
+ASSETS = r"(intro\d?\.(?:mp4|m4a)|logo\.png|emblem\.webp|flag-mn\.svg|icon-[a-z0-9]+\.png|manifest\.json|zagvar-[a-z-]+\.docx)"
 
 
 def main(src, out):
