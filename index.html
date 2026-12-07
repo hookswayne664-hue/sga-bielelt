@@ -601,7 +601,7 @@ const DINDS=[
 ];
 const DPLANS=["АД №01","АД №02","ХЗДХС 01","Эрс сайжруулах","ЗГ 2024-2028","Алсын Харааа-2050","2026-2030","Өргөдөл, гомдлын нэгжийн судалгаа"];
 
-let S={units:[...UNITS],inds:[...DINDS],plans:[...DPLANS],pwds:{},data:[],archives:[],user:null,tab:"",unread:0,lockedPeriods:[],activePlans:[],activeSurveys:{},surveyResps:{},planHints:{},planFreqs:{},planActivatedAt:{},telegramLinks:{},planDeadlines:{},planModes:{},dist:{}};
+let S={units:[...UNITS],inds:[...DINDS],plans:[...DPLANS],pwds:{},data:[],archives:[],user:null,tab:"",unread:0,lockedPeriods:[],activePlans:[],activeSurveys:{},surveyResps:{},planHints:{},planDocs:{},planFreqs:{},planActivatedAt:{},telegramLinks:{},planDeadlines:{},planModes:{},dist:{}};
 
 // ===== ТОЙРОГООР МЭДЭЭ АВАХ =====
 // Нэгж → тойргийн дугаарын муж (нийт 304 тойрог, 48 нэгж). ШГА01, ШГА15-д тойрог байхгүй.
@@ -790,6 +790,7 @@ async function initLogin(){
   try{const lpa=localStorage.getItem("sga_planActivatedAt");if(lpa)S.planActivatedAt=JSON.parse(lpa)||{};}catch{}
   try{const lpl=localStorage.getItem("sga_plans");if(lpl){const p=JSON.parse(lpl);if(p&&p.length)S.plans=p;}}catch{}
   try{const lph=localStorage.getItem("sga_planHints");if(lph)S.planHints=JSON.parse(lph)||{};}catch{}
+  try{const lpd=localStorage.getItem("sga_planDocs");if(lpd)S.planDocs=JSON.parse(lpd)||{};}catch{}
   try{const lpf=localStorage.getItem("sga_planFreqs");if(lpf)S.planFreqs=JSON.parse(lpf)||{};}catch{}
   try{const lpt=localStorage.getItem("sga_planTargets");if(lpt)S.planTargets=JSON.parse(lpt)||{};}catch{}
   try{const lpm=localStorage.getItem("sga_planModes");if(lpm)S.planModes=JSON.parse(lpm)||{};}catch{}
@@ -829,6 +830,7 @@ async function bootLoad(){
       if(sp&&sp.exists&&sp.exists()){const v=sp.val();if(v&&v.length){S.plans=v;try{localStorage.setItem("sga_plans",JSON.stringify(v));}catch{}}}
       const sph=await window._get(window._r(fbDB,"config/planHints"));
       if(sph&&sph.exists&&sph.exists()&&sph.val()){S.planHints=sph.val();try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}}
+      try{const spd=await window._get(window._r(fbDB,"config/planDocs"));if(spd&&spd.exists&&spd.exists()){S.planDocs=spd.val()||{};try{localStorage.setItem("sga_planDocs",JSON.stringify(S.planDocs));}catch{}}}catch{}
       const spf=await window._get(window._r(fbDB,"config/planFreqs"));
       if(spf&&spf.exists&&spf.exists()&&spf.val()){S.planFreqs=spf.val();try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}}
       try{const spt=await window._get(window._r(fbDB,"config/planTargets"));const m={};if(spt&&spt.exists&&spt.exists()&&spt.val()){(Array.isArray(spt.val())?spt.val():Object.values(spt.val())).forEach(x=>{if(x&&x.plan&&Array.isArray(x.units))m[x.plan]=x.units;});}S.planTargets=m;try{localStorage.setItem("sga_planTargets",JSON.stringify(m));}catch{}}catch{}
@@ -2128,6 +2130,7 @@ function tData(c){
     const lockBadge=grpLock?" <span style='color:var(--or);font-size:11px;font-weight:600'>🔒 "+grpLock.period+" хаалттай</span>":"";
     const sentBadge=!grpLock?(grpSent?" <span class='badge bok' style='font-size:11px'>✅ Илгээгдсэн ("+grpPeriod+")</span>":" <span class='badge bfail' style='font-size:11px'>○ Илгээгдээгүй</span>"):"";
     const sub=mk("div","sub");const phint=S.planHints&&S.planHints[pl];sub.innerHTML="<h3>"+pl+lockBadge+sentBadge+"</h3>"+(phint?"<div style='font-size:11px;color:var(--tx2);margin:-4px 0 8px 0;padding:4px 8px;background:rgba(255,200,0,.08);border-left:2px solid var(--or);border-radius:0 3px 3px 0'>ℹ️ "+phint+"</div>":"");
+    const pdocBox=planDocBox(pl);if(pdocBox)sub.appendChild(pdocBox);
     const hasSubgroup=pInds.some(i=>i.subgroup&&String(i.subgroup).trim().length>0);
 
     // Тойргоор авдаг төлөвлөгөө (зөвхөн тойрогтой нэгжид) — тойрог сонгож бөглөнө
@@ -4338,7 +4341,7 @@ function buildCfg(c){
       saveActivePlans();
     };})(p);
     row.appendChild(cb);
-    const un=mk("span","un");un.textContent=p;un.style.cursor="pointer";
+    const un=mk("span","un");un.textContent=p+(S.planDocs&&S.planDocs[p]?" 📄":"");un.style.cursor="pointer";if(S.planDocs&&S.planDocs[p])un.title="Үндэслэл: "+(S.planDocs[p].title||S.planDocs[p].fileName||"");
     un.onclick=()=>{cb.checked=!cb.checked;cb.onchange.call(cb);};
     row.appendChild(un);
     const freqSel=mk("select");freqSel.style.cssText="min-width:110px;font-size:12px;padding:4px 6px";
@@ -4371,17 +4374,54 @@ function buildCfg(c){
     const badge=mk("span","badge "+(S.activePlans.includes(p)?"bok":""));
     badge.textContent=S.activePlans.includes(p)?"✅ Идэвхтэй":"";
     badge.style.minWidth="80px";row.appendChild(badge);
-    const bRen=mk("button","btn bi");bRen.textContent="✏️";bRen.title="Нэр өөрчлөх";
+    const bRen=mk("button","btn bi");bRen.textContent="✏️";bRen.title="Нэр, анхааруулга, үндэслэл (эх хувь) засах";
     bRen.onclick=(function(oldName,idx){return function(){
       const ov=mk("div","modal-overlay");
       const bx=mk("div","modal-box");bx.innerHTML="<h3>✏️ Төлөвлөгөө засах</h3>";
       const pf1=mk("div","mfi");pf1.innerHTML="<label>Нэр</label><input id='pe_n' value='"+oldName.replace(/'/g,"&#39;")+"'>";bx.appendChild(pf1);
       const pf2=mk("div","mfi");pf2.innerHTML="<label>Анхааруулга (нэгжүүдэд бөглөх хэсгийн дээр харагдана)</label><input id='pe_h' placeholder='жишээ: Дүнг өссөн байдлаар, оны эхнээс нийлүүлэн бичнэ үү' value='"+(S.planHints[oldName]||"").replace(/'/g,"&#39;")+"'>";bx.appendChild(pf2);
+      // Үндэслэл: ямар албан даалгавар / үүргийн хүрээнд энэ биелэлтийг авч буй (нэгжүүдэд бөглөх хэсгийн дээр харагдана)
+      const od=(S.planDocs&&S.planDocs[oldName])||{};let dropFile=false;
+      const pd=mk("div");pd.style.cssText="margin:12px 0 4px 0;padding:10px;border:1px dashed var(--bl);border-radius:6px";
+      pd.innerHTML="<div style='font-weight:600;margin-bottom:6px'>📄 Үндэслэл <span style='font-weight:400;font-size:11px;color:var(--tx2)'>— нэгжүүд «энэ аль даалгавар вэ» гэж асуухгүйн тулд бөглөх хэсгийн дээр харагдана</span></div>"+
+        "<div class='mfi'><label>Ямар албан даалгавар, үүрэг</label><input id='pe_dt' placeholder='жишээ: ШШГЕГ-ын даргын 2026 оны 02 дугаар албан даалгавар' value='"+esc(od.title||"")+"'></div>"+
+        "<div class='mfi'><label>Товч тайлбар (заавал биш)</label><input id='pe_di' placeholder='жишээ: 2026.03.15-ны өдрийн, 3 дахь заалтын биелэлтийг улирал бүр' value='"+esc(od.info||"")+"'></div>"+
+        "<div class='mfi'><label>Эх хувь (PDF, Word, зураг — 8 МБ хүртэл)</label><input id='pe_df' type='file' accept='.pdf,.doc,.docx,.png,.jpg,.jpeg'></div>";
+      if(od.fid){
+        const cur=mk("div");cur.style.cssText="font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap";
+        cur.innerHTML="<span>Одоо байгаа: <b>"+esc(od.fileName||"файл")+"</b></span>";
+        const bv=mk("button","btn bs");bv.style.cssText="font-size:11px;padding:3px 8px";bv.textContent="📥 Харах";bv.onclick=()=>openPlanDoc(oldName);cur.appendChild(bv);
+        const brm=mk("button","btn bx");brm.style.cssText="font-size:11px;padding:3px 8px";brm.textContent="🗑️ Хасах";brm.onclick=()=>{dropFile=true;cur.innerHTML="<span style='color:var(--rd)'>Хадгалахад эх хувь хасагдана</span>";};cur.appendChild(brm);
+        pd.appendChild(cur);
+      }
+      bx.appendChild(pd);
       const pbr=mk("div","brow");
       const pbOk=mk("button","btn bp");pbOk.textContent="💾 Хадгалах";
       pbOk.onclick=async()=>{
         const newName=document.getElementById("pe_n").value.trim();if(!newName)return;
         const h=document.getElementById("pe_h").value.trim();
+        // --- Үндэслэл хадгалах (эхлээд файл, дараа нь бичлэг — файл хадгалагдаагүй бол бичлэгийг өөрчлөхгүй)
+        const dTitle=document.getElementById("pe_dt").value.trim(),dInfo=document.getElementById("pe_di").value.trim();
+        const dFile=document.getElementById("pe_df").files[0];
+        if(dFile&&dFile.size>8*1024*1024){toast("❌ Файл 8 МБ-аас том байна — жижигрүүлж (PDF-ээр) оруулна уу","te");return;}
+        let nd={title:dTitle,info:dInfo,fileName:od.fileName,size:od.size,fid:od.fid};
+        if(dropFile&&!dFile){nd.fileName=nd.size=nd.fid=undefined;}
+        pbOk.disabled=true;pbOk.textContent="⏳ Хадгалж байна...";
+        try{
+          if(dFile){
+            const data=await new Promise((res,rej)=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(dFile);});
+            const fid="d"+Date.now()+"_"+Math.random().toString(36).slice(2,6);
+            if(fbDB&&window._set)await window._set(window._r(fbDB,"config/planDocFiles/"+fid),data);
+            _docFileCache[fid]=data;nd.fid=fid;nd.fileName=dFile.name;nd.size=dFile.size;
+          }
+          const changed=JSON.stringify(cleanForDB(nd))!==JSON.stringify(cleanForDB(od))||newName!==oldName;
+          if(changed){
+            S.planDocs=S.planDocs||{};delete S.planDocs[oldName];
+            if(nd.title||nd.fid)S.planDocs[newName]=cleanForDB(nd);
+            await savePlanDocs();
+            if(od.fid&&od.fid!==nd.fid&&fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planDocFiles/"+od.fid),null);}catch{}}
+          }
+        }catch(e){pbOk.disabled=false;pbOk.textContent="💾 Хадгалах";saveFailMsg(e);return;}
         if(newName!==oldName){
           S.plans[idx]=newName;
           S.inds=S.inds.map(i=>({...i,plans:(i.plans||[]).map(p=>p===oldName?newName:p)}));
@@ -4602,6 +4642,37 @@ async function savePlanFreqs(){
 async function savePlanHints(){
   try{localStorage.setItem("sga_planHints",JSON.stringify(S.planHints));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/planHints"),S.planHints);}catch(e){saveFailMsg(e);}}
+}
+// ===== ҮНДЭСЛЭЛ — төлөвлөгөө ямар албан даалгавар / үүргийн хүрээнд авч буйг, эх хувийн хамт =====
+// config/planDocs[төлөвлөгөө] = {title, info, fileName, size, fid}; файл өөрөө config/planDocFiles/{fid}-д
+// тусдаа хадгалагдана (хуудас ачаалахад биш, «Эх хувийг харах» дарахад л татагдана).
+const _docFileCache={};
+async function savePlanDocs(){
+  try{localStorage.setItem("sga_planDocs",JSON.stringify(S.planDocs||{}));}catch{}
+  if(fbDB&&window._set){await window._set(window._r(fbDB,"config/planDocs"),cleanForDB(S.planDocs||{}));}
+}
+async function openPlanDoc(pl){
+  const d=S.planDocs&&S.planDocs[pl];if(!d||!d.fid)return;
+  const w=/\.(pdf|png|jpe?g)$/i.test(d.fileName||"")?window.open("","_blank"):null;
+  try{
+    let data=_docFileCache[d.fid];
+    if(!data&&fbDB&&window._get){const s=await window._get(window._r(fbDB,"config/planDocFiles/"+d.fid));data=s&&s.exists&&s.exists()?s.val():null;}
+    if(!data)throw new Error("no file");
+    _docFileCache[d.fid]=data;
+    const blob=await (await fetch(data)).blob();const url=URL.createObjectURL(blob);
+    if(w){w.location.href=url;}
+    else{const a=document.createElement("a");a.href=url;a.download=d.fileName||"Эх хувь";document.body.appendChild(a);a.click();a.remove();}
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){if(w)w.close();toast("❌ Эх хувийг татаж чадсангүй — интернэтээ шалгаад дахин оролдоно уу","te");}
+}
+function planDocBox(pl){
+  const d=S.planDocs&&S.planDocs[pl];if(!d||!(d.title||d.fid))return null;
+  const box=mk("div");box.style.cssText="font-size:12px;margin:-2px 0 10px 0;padding:8px 10px;background:rgba(59,130,246,.08);border-left:3px solid var(--bl);border-radius:0 4px 4px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap";
+  const t=mk("div");t.style.cssText="flex:1;min-width:200px;color:var(--tx)";
+  t.innerHTML="📄 <b>Үндэслэл:</b> "+esc(d.title||"")+(d.info?"<div style='color:var(--tx2);font-size:11px;margin-top:3px'>"+esc(d.info)+"</div>":"");
+  box.appendChild(t);
+  if(d.fid){const b=mk("button","btn bs");b.style.cssText="font-size:12px;padding:5px 10px;white-space:nowrap";b.textContent="📥 Эх хувийг харах";b.onclick=e=>{e.preventDefault();openPlanDoc(pl);};box.appendChild(b);}
+  return box;
 }
 async function sAllPW(){
   const pwd=document.getElementById("allPW").value.trim();if(!pwd)return toast("Оруулна уу","te");
