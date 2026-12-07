@@ -973,6 +973,7 @@ function enterApp(u){
   document.getElementById("AP").style.display="block";
   document.getElementById("nU").textContent=u.code+" · "+u.name+(u.person?" · "+u.person.name:"");
   const rb=document.getElementById("btnRefresh");if(rb)rb.style.display=u.isAdmin?"inline-block":"none";
+  if(u.isAdmin)setTimeout(()=>{try{sv2Reminders();}catch{}},8000);
   renderTabs();
   if(u.isAdmin){
     // Хуучин, ил текстээр хадгалсан нууц үгийн жагсаалтыг (одоо ашиглагддаггүй) сангаас нэг удаа устгана
@@ -3809,7 +3810,8 @@ function tSurveyUrgent(c){
   sub2.appendChild(sv2TargetRow(()=>svTarget,v=>svTarget=v));
   const dlDiv=mk("div","fi");dlDiv.style.maxWidth="260px";dlDiv.innerHTML="<label>⏰ Хугацаа <span style='font-weight:400;font-size:11px'>(заавал биш)</span></label><input type='date' id='svDeadline'>";sub2.appendChild(dlDiv);
   let tgChk=null;
-  if(sv2Open()){const tl=mk("label");tl.style.cssText="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer";tgChk=mk("input");tgChk.type="checkbox";tgChk.checked=true;tl.appendChild(tgChk);tl.appendChild(document.createTextNode("📣 Telegram группт мэдэгдэх"));sub2.appendChild(tl);}
+  if(sv2Open()){const tl=mk("label");tl.style.cssText="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer";tgChk=mk("input");tgChk.type="checkbox";tgChk.checked=true;tl.appendChild(tgChk);tl.appendChild(document.createTextNode("📣 Telegram группт мэдэгдэх (хугацаа дуусахаас 1 хоногийн өмнө сануулга ч явна)"));sub2.appendChild(tl);}
+  else{const nt=mk("div");nt.style.cssText="font-size:12px;color:var(--tx3);margin-bottom:10px";nt.textContent="📣 Telegram мэдэгдэл, хугацааны сануулга нэгжүүдэд нээсний дараа автоматаар асна.";sub2.appendChild(nt);}
   const bCreate=mk("button","btn bs");bCreate.textContent="🚀 Судалгаа эхлүүлэх";bCreate.style.cssText="margin-left:0;margin-bottom:10px";
   bCreate.onclick=async()=>{
     const title=document.getElementById("svTitle")?.value.trim();
@@ -3867,7 +3869,7 @@ async function sv2Save(){
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/surveyV2"),cleanForDB(sv2()));return true;}catch(e){saveFailMsg(e);return false;}}
   return true;
 }
-function sv2Days(dl){if(!dl)return null;const d=new Date(dl+"T23:59:59");if(isNaN(d))return null;return Math.ceil((d-Date.now())/864e5);}
+function sv2Days(dl){if(!dl)return null;const d=new Date(dl+"T00:00:00");if(isNaN(d))return null;const t=new Date();t.setHours(0,0,0,0);return Math.round((d-t)/864e5);}
 function sv2DeadlineHtml(dl){
   const n=sv2Days(dl);if(n===null)return "";
   const t=dl.replace(/-/g,".");
@@ -4169,13 +4171,18 @@ function tSurveyXls(c){
     const qe=new Date(y,q*3,10);di.value=qe.getFullYear()+"-"+String(qe.getMonth()+1).padStart(2,"0")+"-10";f2.appendChild(di);fr.appendChild(f2);
     c2.appendChild(fr);
     let tgt=null;c2.appendChild(sv2TargetRow(()=>tgt,v=>tgt=v));
+    let tgC=null;
+    if(sv2Open()){const tl=mk("label");tl.style.cssText="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer";tgC=mk("input");tgC.type="checkbox";tgC.checked=true;tl.appendChild(tgC);tl.appendChild(document.createTextNode("📣 Telegram группт мэдэгдэх (хугацаа дуусахаас 1 хоногийн өмнө сануулга ч явна)"));c2.appendChild(tl);}
     const b=mk("button","btn bs");b.style.cssText="padding:10px 18px;font-size:14px";b.textContent="▶ Нээх";
     b.onclick=async()=>{
       const title=ti.value.trim();if(!title){toast("Нэр оруулна уу","te");return;}
       const rid="xq_"+Date.now();
       st.rounds[rid]={id:rid,title,deadline:di.value||"",status:"open",openedAt:new Date().toLocaleString("mn-MN"),units:tgt&&tgt.length?tgt:null};
       if(!st.rounds[rid].units)delete st.rounds[rid].units;
-      if(await sv2Save()){toast("▶ «"+title+"» нээгдлээ"+(sv2Open()?"":" (нэгжүүдэд нээгээгүй тул одоогоор зөвхөн танд харагдана)"),"ts");renderTab("survey");}
+      if(await sv2Save()){
+        toast("▶ «"+title+"» нээгдлээ"+(sv2Open()?"":" (нэгжүүдэд нээгээгүй тул одоогоор зөвхөн танд харагдана)"),"ts");
+        if(sv2Open()&&tgC&&tgC.checked&&!SGA_TEST)sendTelegramNotify("📅 Улирлын судалгаа нээгдлээ: "+title+(di.value?"\n⏰ Хугацаа: "+di.value.replace(/-/g,".")+" хүртэл":"")+"\n🎯 "+targetLabel(tgt)+"\nСайтын «Мэдээ оруулах» хэсгээс загвараа татаж, бөглөсөн Excel-ээ оруулна уу.");
+        renderTab("survey");}
       else delete st.rounds[rid];
     };
     c2.appendChild(b);
@@ -4217,6 +4224,23 @@ function tSurveyXls(c){
   }
   const closed=Object.values(st.rounds).filter(r=>r.status==="closed");
   if(closed.length){const n=mk("div");n.style.cssText="font-size:12px;color:var(--tx2);margin-top:4px";n.textContent="📁 Хаагдсан "+closed.length+" улирлын судалгаа «📁 Архив» табд байна.";c.appendChild(n);}
+}
+// Telegram сануулга: хугацаа дуусахаас 1 хоногийн өмнө (эсвэл тэр өдөр) нэг удаа явуулна.
+// Админ нэвтрэх бүрт шалгана. Нэгжүүдэд нээгээгүй (open=false) үед ОГТ явуулахгүй.
+async function sv2Reminders(){
+  if(!S.user||!S.user.isAdmin||!sv2Open()||SGA_TEST||!fbDB||!window._set)return;
+  for(const sv of Object.values(S.activeSurveys||{})){
+    const n=sv2Days(sv.deadline);if(n===null||n<0||n>1||sv.remindSent)continue;
+    const resp=S.surveyResps[sv.id]||{};const miss=svUnits(sv).filter(u=>!resp[u.code]);if(!miss.length)continue;
+    try{await window._set(window._r(fbDB,"survey/active/"+sv.id+"/remindSent"),Date.now());sv.remindSent=Date.now();}catch(e){continue;}
+    sendTelegramNotify("⏰ Сануулга: «"+sv.title+"» яаралтай судалгааны хугацаа "+(n?"маргааш":"өнөөдөр")+" ("+sv.deadline.replace(/-/g,".")+") дуусна.\nБөглөөгүй "+miss.length+" нэгж: "+miss.map(u=>u.code).join(", "));
+  }
+  for(const rd of Object.values(sv2().rounds).filter(r=>r.status==="open")){
+    const n=sv2Days(rd.deadline);if(n===null||n<0||n>1||rd.remindSent)continue;
+    const resps=await sv2LoadResps(rd.id);const miss=svUnits(rd).filter(u=>!resps[u.code]);if(!miss.length)continue;
+    rd.remindSent=Date.now();if(!(await sv2Save())){delete rd.remindSent;continue;}
+    sendTelegramNotify("⏰ Сануулга: «"+rd.title+"» улирлын Excel судалгааны хугацаа "+(n?"маргааш":"өнөөдөр")+" ("+rd.deadline.replace(/-/g,".")+") дуусна.\nИрүүлээгүй "+miss.length+" нэгж: "+miss.map(u=>u.code).join(", "));
+  }
 }
 // Нэгжийн «Мэдээ оруулах» дээрх улирлын судалгааны мэдэгдэл — зөвхөн нээсэн үед
 function sv2UnitBanner(card){
