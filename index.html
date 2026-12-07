@@ -4199,57 +4199,63 @@ function buildCfg(c){
   });
   tgTw.appendChild(tgTbl);tgC.appendChild(tgTw);SEC.notify.appendChild(collapseCard(tgC,true));
   // Төлөвлөгөө бүрийн хугацаа (Telegram-аар автомат сануулга явуулах өдөр)
+  // ===== Төлөвлөгөөний хугацаа, Telegram сануулга — чагтлаад нэг товчоор хадгална =====
   const dlC=mk("div","card");
-  dlC.innerHTML="<h2>⏰ Төлөвлөгөөний хугацаа — Telegram сануулга</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Төлөвлөгөө бүрт хэдэн өдөр дуустал бөглөх ёстойг тохируулна. Тухайн өдөр, мөн нэг өдрийн өмнө Telegram групп руу автоматаар сануулга очно (өдөр бүр шалгагдана). Биелэлт авах шаардлагагүй болсон төлөвлөгөөний сануулгыг <b>⛔ Унтраах</b> товчоор зогсооно — тохируулсан өдөр нь хадгалагдаж үлдэх тул дахин асаахад бэлэн.</p>";
+  dlC.innerHTML="<h2>⏰ Төлөвлөгөөний хугацаа — Telegram сануулга</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Сануулга явуулах төлөвлөгөөг ☑ чагтлаж, бөглөж дуусах өдрийг сонгоно. Тухайн өдөр, мөн нэг өдрийн өмнө Telegram групп руу автоматаар сануулга очно. Чагтыг авбал сануулга зогсоно (өдөр нь хадгалагдаж үлдэнэ). Бүгдийг тохируулаад доорх <b>💾 Хадгалах</b> товчийг нэг удаа дарна.</p>";
   const dlTw=mk("div","tw"),dlTbl=mk("table");
-  dlTbl.innerHTML="<tr><th>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th><th>Сануулга</th></tr>";
+  dlTbl.innerHTML="<tr><th style='width:60px'>Сануулга</th><th style='text-align:left'>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th></tr>";
   const weekDays=[["0","Ням"],["1","Даваа"],["2","Мягмар"],["3","Лхагва"],["4","Пүрэв"],["5","Баасан"],["6","Бямба"]];
+  const dlRows=[];
   S.plans.forEach(pl=>{
     const freq=S.planFreqs[pl]||"week";
     const freqLbl=freq==="week"?"7 хоног":freq==="month"?"Сар бүр":freq==="quarter"?"Улирал бүр":"Жил бүр";
     const isOn=!!S.planDeadlines[pl];
     const cur=S.planDeadlines[pl]||(S.planDeadlinesOff||{})[pl];
-    const tr=mk("tr");if(!isOn)tr.style.opacity=".55";
-    const td1=mk("td");td1.innerHTML="<b>"+pl+"</b>";tr.appendChild(td1);
-    const td2=mk("td");td2.textContent=freqLbl;tr.appendChild(td2);
-    const td3=mk("td");
+    const tr=mk("tr");
+    const td0=mk("td");td0.style.textAlign="center";const cb=mk("input");cb.type="checkbox";cb.checked=isOn;cb.style.cssText="width:18px;height:18px;cursor:pointer;accent-color:var(--bl)";td0.appendChild(cb);tr.appendChild(td0);
+    const td1=mk("td");td1.innerHTML="<b>"+esc(pl)+"</b>";tr.appendChild(td1);
+    const td2=mk("td");td2.textContent=freqLbl;td2.style.textAlign="center";tr.appendChild(td2);
+    const td3=mk("td");td3.style.textAlign="center";let dayEl;
     if(freq==="week"){
-      const sel=mk("select");sel.id="dl_"+pl.replace(/[^a-zA-Zа-яА-ЯөӨүҮ0-9]/g,"_");
-      const empty=mk("option");empty.value="";empty.textContent="— сонгоогүй —";sel.appendChild(empty);
-      weekDays.forEach(([v,l])=>{const o=mk("option");o.value=v;o.textContent=l;if(cur&&String(cur.day)===v)o.selected=true;sel.appendChild(o);});
-      td3.appendChild(sel);
+      dayEl=mk("select");
+      const empty=mk("option");empty.value="";empty.textContent="— сонгох —";dayEl.appendChild(empty);
+      weekDays.forEach(([v,l])=>{const o=mk("option");o.value=v;o.textContent=l;if(cur&&String(cur.day)===v)o.selected=true;dayEl.appendChild(o);});
     } else {
-      const inp=mk("input");inp.id="dl_"+pl.replace(/[^a-zA-Zа-яА-ЯөӨүҮ0-9]/g,"_");inp.type="number";inp.min="1";inp.max="31";inp.style.width="70px";
-      inp.placeholder="1-31";if(cur)inp.value=cur.day;
-      td3.appendChild(inp);
+      dayEl=mk("input");dayEl.type="number";dayEl.min="1";dayEl.max="31";dayEl.style.width="70px";dayEl.placeholder="1-31";if(cur)dayEl.value=cur.day;
     }
-    tr.appendChild(td3);
-    const td4=mk("td");
-    const bs=mk("button","btn bs");bs.textContent="💾";bs.title="Хадгалах";
-    bs.onclick=(function(plan,elId){return function(){
-      const el=document.getElementById(elId);
-      const v=el.value;
-      savePlanDeadline(plan,v===""?null:v).then(()=>toast("✅ Хугацаа хадгалагдлаа","ts"));
-    };})(pl,"dl_"+pl.replace(/[^a-zA-Zа-яА-ЯөӨүҮ0-9]/g,"_"));
-    td4.appendChild(bs);
-    tr.appendChild(td4);
-    // Сануулга асаах/унтраах — унтраахад сануулга илгээгч уншдаг жагсаалтаас хасагдана
-    const td5=mk("td");td5.style.whiteSpace="nowrap";
-    if(isOn){
-      const st=mk("span");st.style.cssText="font-size:12px;color:var(--gr);font-weight:600;margin-right:6px";st.textContent="🔔 Явна";td5.appendChild(st);
-      if(!S.activePlans.includes(pl)){const w=mk("div");w.style.cssText="font-size:11px;color:var(--or);margin-top:3px";w.textContent="⚠️ Төлөвлөгөө идэвхгүй боловч сануулга явж байна";td5.appendChild(w);}
-      const bo=mk("button","btn bx");bo.style.cssText="font-size:12px;padding:4px 8px";bo.textContent="⛔ Унтраах";
-      bo.onclick=(function(plan){return async function(){if(!confirm("«"+plan+"» төлөвлөгөөний Telegram сануулгыг зогсоох уу?"))return;await setReminderOn(plan,false);buildCfg(c);};})(pl);
-      td5.insertBefore(bo,td5.children[1]||null);
-    } else if(cur){
-      const st=mk("span");st.style.cssText="font-size:12px;color:var(--tx3);margin-right:6px";st.textContent="🔕 Унтраалттай";td5.appendChild(st);
-      const bn=mk("button","btn bs");bn.style.cssText="font-size:12px;padding:4px 8px";bn.textContent="🔔 Асаах";
-      bn.onclick=(function(plan){return async function(){await setReminderOn(plan,true);buildCfg(c);};})(pl);td5.appendChild(bn);
-    } else {td5.innerHTML="<span style='font-size:12px;color:var(--tx3)'>— өдөр сонгоогүй —</span>";}
-    tr.appendChild(td5);
+    td3.appendChild(dayEl);tr.appendChild(td3);
+    const td4=mk("td");td4.style.cssText="font-size:11px;color:var(--or)";tr.appendChild(td4);
+    const paint=()=>{tr.style.opacity=cb.checked?"1":".55";td4.textContent=cb.checked&&!S.activePlans.includes(pl)?"⚠️ Төлөвлөгөө идэвхгүй":"";};
+    // Өдөр сонгоход чагт автоматаар тавигдана
+    dayEl.onchange=()=>{if(dayEl.value!==""&&!cb.checked){cb.checked=true;}paint();};
+    cb.onchange=()=>{if(cb.checked&&dayEl.value===""){toast("«"+pl+"» — дуусах өдрийг сонгоно уу","te");}paint();};
+    paint();
+    dlRows.push({pl,cb,dayEl});
     dlTbl.appendChild(tr);
   });
-  dlTw.appendChild(dlTbl);dlC.appendChild(dlTw);const dlDet=collapseCard(dlC,false);
+  dlTw.appendChild(dlTbl);dlC.appendChild(dlTw);
+  const dlSave=mk("button","btn bp");dlSave.style.cssText="margin-top:10px;width:100%";dlSave.textContent="💾 Хадгалах";
+  dlSave.onclick=async()=>{
+    const on={},off={};
+    for(const r of dlRows){
+      const v=r.dayEl.value;
+      if(v===""){if(r.cb.checked)return toast("«"+r.pl+"» — дуусах өдрийг сонгоно уу","te");continue;}
+      (r.cb.checked?on:off)[r.pl]={day:Number(v)};
+    }
+    dlSave.disabled=true;dlSave.textContent="⏳ Хадгалж байна...";
+    try{
+      if(fbDB&&window._set){
+        await window._set(window._r(fbDB,"config/planDeadlines"),on);
+        await window._set(window._r(fbDB,"config/planDeadlinesOff"),off);
+      }
+      S.planDeadlines=on;S.planDeadlinesOff=off;
+      try{localStorage.setItem("sga_planDeadlines",JSON.stringify(on));localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(off));}catch{}
+      toast("✅ Хадгалагдлаа — "+Object.keys(on).length+" төлөвлөгөөнд сануулга явна","ts");
+    }catch(e){saveFailMsg(e);}
+    dlSave.disabled=false;dlSave.textContent="💾 Хадгалах";
+  };
+  dlC.appendChild(dlSave);
+  const dlDet=collapseCard(dlC,false);
   // Шалгуур үзүүлэлтүүд
   const c1=mk("div","card");c1.innerHTML="<h2>📊 Шалгуур үзүүлэлтүүд</h2>";
   // Plan filter
@@ -4631,23 +4637,6 @@ async function saveTelegramLink(unitCode,url){
 // Bot Token нь зөвхөн Apps Script дотор нууцаар хадгалагдсан байдаг тул frontend дээр огт харагдахгүй).
 async function sendTelegramNotify(text){
   try{await api("sendTelegram",{text});}catch(e){console.warn("[SGA] Telegram notify FAIL:",e);}
-}
-// Сануулга унтраах/асаах: унтраахад planDeadlines-ээс хасаж planDeadlinesOff-д хадгална (сануулга илгээгч
-// зөвхөн planDeadlines-ийг уншдаг тул сануулга явахаа болино); асаахад буцааж шилжүүлнэ.
-async function setReminderOn(plan,on){
-  S.planDeadlinesOff=S.planDeadlinesOff||{};
-  const from=on?S.planDeadlinesOff:S.planDeadlines,to=on?S.planDeadlines:S.planDeadlinesOff;
-  if(!from[plan])return;
-  const bk={d:{...S.planDeadlines},o:{...S.planDeadlinesOff}};
-  to[plan]=from[plan];delete from[plan];
-  try{
-    if(fbDB&&window._set){
-      await window._set(window._r(fbDB,"config/planDeadlines"),S.planDeadlines);
-      await window._set(window._r(fbDB,"config/planDeadlinesOff"),S.planDeadlinesOff);
-    }
-  }catch(e){S.planDeadlines=bk.d;S.planDeadlinesOff=bk.o;saveFailMsg(e);return;}
-  try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}
-  toast(on?"🔔 «"+plan+"» сануулга асаалаа":"⛔ «"+plan+"» сануулга зогслоо","ts");
 }
 async function savePlanDeadline(plan,day){
   // Унтраалттай байсан бол шинэ өдрийг унтраалттай хэвээр нь хадгална
