@@ -50,6 +50,9 @@ Owner does not read code. Decide the best option yourself, then report in short 
   a separate plan «<name> (2027)» with copied questions.
 - «Архив» tab is arranged by year, newest first (`archYears()`, `archYearBody()`). A year's snapshots are read only when it is opened
   (`loadArchYear`, key range of `archives`), so new snapshot keys must come from `archKey(period)`.
+- Download budget (free 10 GB a month): units and executors never read other units' `data`. `config/ver` = {q: hash of `config/indicators`, s: hash of `config/starts`}, written only by the admin's page;
+  other devices re-read questions only when `q` changes (`indsLoad`), so every write of `config/indicators` must go through `saveInds()` (questions and `q` in one write). `planFresh()` runs before every save or send
+  and stops it when that plan's questions or active state changed. Never poll a node that can hold a file (survey templates are inside `survey/active`): poll with `shallow=true` first (`surveyTick`).
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
 ## Test site (always use before changing the live site)

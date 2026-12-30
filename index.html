@@ -988,18 +988,80 @@ async function initLogin(){
 let _bootAs="";
 function bootKey(w){return !w||w.adm?"adm":w.exec?"exec":w.code;}
 async function bootEnsure(who){const k=bootKey(who);if(!S._openDB||_bootAs!==k){S._openDB=await bootLoad(who);if(S._openDB)_bootAs=k;}}
+// ===== ТАТАЛТ БАГАСГАХ: config/ver = {q: асуултын хээ, s: эхэлсэн хугацааны хээ}; зөвхөн админ бичнэ =====
+// Нэгж, гүйцэтгэгч нэвтрэх бүрд энэ жижиг тэмдэглэгээг уншиж, асуулт өөрчлөгдсөн үед л бүтнээр нь татна.
+// Хээг агуулгаас нь бодно: сан хоосон утга хадгалдаггүй, түлхүүрийг эрэмбэлдэг тул ижил хэлбэрт оруулна.
+function verCanon(x){
+  if(Array.isArray(x)){const a=x.map(verCanon);return a.length?a:undefined;}
+  if(x&&typeof x==="object"){const o={};Object.keys(x).sort().forEach(k=>{const v=verCanon(x[k]);if(v!==undefined)o[k]=v;});return Object.keys(o).length?o:undefined;}
+  return x===null?undefined:x;}
+function verHash(x){const t=typeof x==="string"?x:JSON.stringify(verCanon(x))||"";let a=0xdeadbeef,b=0x41c6ce57;
+  for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677);}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return (b>>>0).toString(36)+(a>>>0).toString(36)+"."+t.length.toString(36);}
+function indsMerge(v){return v.map(fi=>{const def=DINDS.find(d=>d.id===fi.id);if(def){return{...fi,plans:fi.plans||def.plans,freq:fi.freq||def.freq,subgroup:fi.subgroup||def.subgroup||undefined};}return fi;});}
+function indsTake(v){if(!v||!v.length)return false;
+  S._indsH=verHash(v);S.inds=indsMerge(v);
+  try{const t=JSON.stringify(S.inds);localStorage.setItem("sga_inds",t);localStorage.setItem("sga_indsV",JSON.stringify({q:S._indsH,k:verHash(t),t:Date.now()}));}catch{}
+  return true;}
+async function indsLoad(){
+  try{S._ver=await dbGet("config/ver")||{};}catch{S._ver={};}
+  // Хадгалсан асуултыг зөвхөн сервертэй ижил, эвдрээгүй, 7 хоногоос хуучин биш үед ашиглана
+  try{const c=JSON.parse(localStorage.getItem("sga_indsV")||"null"),t=localStorage.getItem("sga_inds");
+    if(S._ver.q&&c&&c.q===S._ver.q&&t&&c.k===verHash(t)&&Date.now()-c.t<7*864e5&&c.t<=Date.now()+6e4){S.inds=indsMerge(JSON.parse(t));S._indsH=c.q;return;}}catch{}
+  indsTake(await dbGet("config/indicators"));}
+// Админ: асуулт, эхэлсэн хугацааны хээ сантай зөрвөл засна (хуучин хувилбараар эсвэл гараар өөрчилсөн байсан ч)
+async function verFixQ(v){if(SGA_TEST)return;try{const q=verHash(v);if(await dbGet("config/ver/q")!==q)await dbSet("config/ver/q",q);}catch(e){console.warn("[SGA ver]",e);}}
+// Төлөвлөгөө бүрийн мэдээ эхэлсэн хугацаа: жил бүрийн эхнийх ба оны сүүлийнх (1-2-р сард хэрэглэнэ)
+function startsOf(all){const m={};
+  all.forEach(e=>{if(!e||!["month","quarter","year"].includes(e.freq)||!e.values||!Object.values(e.values).some(x=>x!==""&&x!=null))return;
+    const i=uPerIdx(e.freq,e.period),n=e.freq==="month"?12:e.freq==="quarter"?4:1;if(i==null)return;
+    (e.plans||[]).forEach(p=>{const put=k=>{if(!m[k]||m[k].i>i)m[k]={i,v:[e.freq,p,e.period]};};put([e.freq,p,Math.floor(i/n)].join("|"));if(i%n===n-1)put([e.freq,p,Math.floor(i/n),"z"].join("|"));});});
+  return [...new Set(Object.values(m).map(x=>JSON.stringify(x.v)))].sort().map(x=>JSON.parse(x));}
+let _startsH="";
+async function verFixS(all){if(SGA_TEST)return;try{const v=startsOf(all),h=verHash(v);if(_startsH===h)return;
+  if(await dbGet("config/ver/s")!==h){await dbSet("config/starts",v.length?v:null);await dbSet("config/ver/s",h);}_startsH=h;}catch(e){console.warn("[SGA starts]",e);}}
+async function startsGet(){
+  const s=S._ver&&S._ver.s;if(!s)return [];
+  try{const c=JSON.parse(localStorage.getItem("sga_starts")||"null");if(c&&c.s===s&&Array.isArray(c.v))return c.v;}catch{}
+  const v=await dbGet("config/starts")||[],L=Array.isArray(v)?v:Object.values(v);
+  if(verHash(L)===s)try{localStorage.setItem("sga_starts",JSON.stringify({s,v:L}));}catch{}
+  return L;}
+// ===== ХУУЧИН АСУУЛТААР МЭДЭЭ ЯВУУЛАХГҮЙ БАЙХ =====
+// Хуудас нээлттэй байх хооронд админ төлөвлөгөөг өөрчилсөн, идэвхжүүлсэн, идэвхгүй болгосон эсэхийг шалгаж, шинийг нь татна.
+function planSig(pl){return JSON.stringify([(S.activePlans||[]).includes(pl),verCanon(S.inds.filter(i=>(i.plans||[]).some(p=>p&&p.trim()===String(pl).trim())))||0,(S.planFreqs||{})[pl]||"",verCanon((S.planModes||{})[pl])||0]);}
+async function planSync(){
+  if(!S.user||S.user.isAdmin||!fbDB||!window._get)return false;
+  const [v,ap]=await Promise.race([Promise.all([dbGet("config/ver"),dbGet("activePlans")]),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),8000))]);
+  const q=(v&&v.q)||"",a=Array.isArray(ap)?ap:Object.values(ap||{});
+  if(JSON.stringify(a)===JSON.stringify(S.activePlans||[])&&(!q||q===S._indsH||q===S._verOdd))return false;
+  const h0=S._indsH;await bootLoad({code:S.user.code,exec:isExec()});
+  if(q&&q!==S._indsH&&h0===S._indsH)S._verOdd=q; // тэмдэглэгээ агуулгатайгаа зөрсөн ч мэдээ илгээхийг саатуулахгүй
+  return true;}
+function dataRedraw(){const k={};document.querySelectorAll("[id^='v_'],#d_stat,#d_note").forEach(el=>{if(el.value)k[el.id]=el.value;});
+  renderTab("data");Object.entries(k).forEach(([id,v])=>{const el=document.getElementById(id);if(el&&!el.disabled&&id!=="d_stat")el.value=v;});
+  const st=k.d_stat;if(st)document.querySelectorAll("input[name=d_has],input[name=d_reason]").forEach(r=>{if(!r.disabled&&(r.name==="d_has"?r.value===(st==="has"?"has":"none"):st==="none:"+r.value)){r.checked=true;if(r.onchange)r.onchange();}});}
+// Илгээх, хадгалахын өмнө: тухайн төлөвлөгөө өөрчлөгдсөн бол зогсоож, шинэ асуултыг харуулна. Интернэтгүй бол хуучин журмаар дараалалд орно.
+async function planFresh(pls){
+  if(!S.user||S.user.isAdmin)return true;
+  const b=pls.map(planSig);let ch=false;try{ch=await planSync();}catch{return true;}
+  if(!ch)return true;
+  const bad=pls.filter((p,i)=>planSig(p)!==b[i]);if(!bad.length)return true;
+  dataRedraw();
+  toast("⚠️ «"+bad.map(planLabel).join("», «")+"» "+(bad.every(p=>!(S.activePlans||[]).includes(p))?"идэвхгүй болсон тул мэдээ илгээгдсэнгүй.":"төлөвлөгөөний асуулт өөрчлөгдсөн. Шинэчилсэн асуултаа шалгаад дахин илгээнэ үү."),"te");
+  return false;}
+let _peekT=0;
+function planPeek(){if(!S.user||S.user.isAdmin||S.tab!=="data"||document.hidden||Date.now()-_peekT<60000)return;_peekT=Date.now();
+  planSync().then(ch=>{if(ch&&S.tab==="data"){dataRedraw();toast("Төлөвлөгөөний мэдээлэл шинэчлэгдлээ","ts");}}).catch(()=>{});}
+document.addEventListener("visibilitychange",()=>planPeek());
 async function bootLoad(who){
   const full=!who||!!who.adm,ex=!!(who&&who.exec),own=full?"":"/"+who.code;
   if(!(fbDB&&window._get))return false;
   try{await window._get(window._r(fbDB,"config/plans"));}catch(e){return false;}
   try{const ya=await window._get(window._r(fbDB,"config/yearArchives"));yrMarks(ya&&ya.exists&&ya.exists()?ya.val():{});}catch{}
     try{
-      const si=await window._get(window._r(fbDB,"config/indicators"));
-      if(si&&si.exists&&si.exists()){const v=si.val();if(v&&v.length){
-        const merged=v.map(fi=>{const def=DINDS.find(d=>d.id===fi.id);if(def){return{...fi,plans:fi.plans||def.plans,freq:fi.freq||def.freq,subgroup:fi.subgroup||def.subgroup||undefined};}return fi;});
-        S.inds=merged;try{localStorage.setItem("sga_inds",JSON.stringify(merged));}catch{}
-
-      }}
+      if(full){const si=await window._get(window._r(fbDB,"config/indicators"));if(si&&si.exists&&si.exists())indsTake(si.val());}
+      else await indsLoad();
     }catch{}
     try{
       const sp=await window._get(window._r(fbDB,"config/plans"));
@@ -1077,10 +1139,11 @@ async function bootLoad(who){
     }catch{}
   return true;
 }
-let _svSig=null;
 async function surveyTick(){if(!S.user||S.user.isAdmin||isExec()||document.hidden||!fbDB||!window._get)return;
-  try{const s=await window._get(window._r(fbDB,"survey/active")),nv=(s.exists()&&s.val())||{},sig=JSON.stringify(nv);
-    if(_svSig===null)_svSig=JSON.stringify(S.activeSurveys||{});if(sig===_svSig)return;_svSig=sig;S.activeSurveys=nv;
+  // Судалгаанд загвар файл хавсаргасан бол хэмжээ нь том тул 2 минут тутам зөвхөн дугаарыг нь асууж, шинэ судалгаа гарсан үед л бүтнээр татна
+  try{const ids=o=>Object.keys(o||{}).sort().join("|"),sg=ids(await fbRest(window._r(fbDB,"survey/active").toString(),null,"shallow=true"));
+    if(sg===ids(S.activeSurveys))return;
+    const s=await window._get(window._r(fbDB,"survey/active")),nv=(s.exists()&&s.val())||{};S.activeSurveys=nv;
     const R={};for(const id of Object.keys(nv)){const r=await window._get(window._r(fbDB,"survey/responses/"+id+"/"+S.user.code));R[id]=r.exists()?{[S.user.code]:r.val()}:{};}
     S.surveyResps=R;if(S.tab==="data")renderTab("data");}catch{}}
 setInterval(surveyTick,120000);
@@ -1093,6 +1156,7 @@ async function loadAllData(manual){
     try{
       const fd=await window._get(window._r(fbDB,"data"));fbRead=true;
       const srv=Object.values((fd&&fd.exists&&fd.exists()&&fd.val())||{}).filter(e=>e&&e.unit);
+      if(fbIsAdm())verFixS(srv);
       if(srv.length){
         const k=e=>e.unit+"|"+e.freq+"|"+e.period,ks=new Set(srv.map(k));
         S.data=srv.concat(S.data.filter(e=>!ks.has(k(e))));
@@ -1164,11 +1228,8 @@ function enterApp(u){
       if(fbDB&&window._get){
         try{
           const si=await window._get(window._r(fbDB,"config/indicators"));
-          if(si&&si.exists&&si.exists()){const v=si.val();if(v&&v.length){
-            const merged=v.map(fi=>{const def=DINDS.find(d=>d.id===fi.id);if(def){return{...fi,plans:fi.plans||def.plans,freq:fi.freq||def.freq,subgroup:fi.subgroup||def.subgroup||undefined};}return fi;});
-            const changed=JSON.stringify(merged)!==JSON.stringify(S.inds);
-            S.inds=merged;try{localStorage.setItem("sga_inds",JSON.stringify(merged));}catch{}
-            if(changed&&S.tab)renderTab(S.tab);}}
+          if(si&&si.exists&&si.exists()){const v=si.val(),old=JSON.stringify(S.inds);
+            if(indsTake(v)){if(JSON.stringify(S.inds)!==old&&S.tab)renderTab(S.tab);verFixQ(v);}}
         }catch{}
       }
     },1000);
@@ -1918,17 +1979,12 @@ async function getAllEntries(){
     const k=e=>e.unit+"|"+e.freq+"|"+e.period,mine=(S.data||[]).filter(e=>e&&e.unit===me),ks=new Set(mine.map(k));
     return S._all.filter(e=>!ks.has(k(e))).concat(mine);}
   let arr=null;
-  // Нэгж, гүйцэтгэгчийн дэлгэц бусад нэгжийн мэдээг харуулдаггүй: зөвхөн «аль хугацаанаас ирүүлж эхэлсэн» нь хэрэгтэй.
-  // Тиймээс бүтэн мэдээг төхөөрөмж дээр сард нэг л удаа татаж, зөвхөн хугацааны жагсаалтыг үлдээнэ; өөрийн мэдээг тухай бүр шинээр авна.
-  if(!adm&&me&&fbDB&&window._get){const mon=new Date().toISOString().slice(0,7),k=e=>e.unit+"|"+e.freq+"|"+e.period;
-    try{const c=JSON.parse(localStorage.getItem("sga_starts")||"null");
-      if(c&&c.m===mon&&Array.isArray(c.v)&&c.v.length){
-        const own=await fbRest(window._r(fbDB,"data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"'));
-        const nw=Object.values(own||{}).filter(e=>e&&e.unit===me),ks=new Set(nw.map(k));
-        arr=perStarts(c.v).concat(nw,(S.data||[]).filter(e=>e&&e.unit===me&&!ks.has(k(e))));}}catch(e){arr=null;}
-    if(!arr)try{const s=await window._get(window._r(fbDB,"data"));if(s&&s.exists&&s.exists()){const full=Object.values(s.val()||{}).filter(e=>e&&e.unit),v=[...new Set(full.filter(e=>["month","quarter","year"].includes(e.freq)&&e.values&&Object.values(e.values).some(x=>x!==""&&x!=null)).flatMap(e=>(e.plans||[]).map(p=>JSON.stringify([e.freq,p,e.period]))))].map(x=>JSON.parse(x));
-      try{localStorage.setItem("sga_starts",JSON.stringify({m:mon,v}));}catch{}
-      arr=perStarts(v).concat(full.filter(e=>e.unit===me));}}catch(e){}}
+  // Нэгж, гүйцэтгэгчийн дэлгэц бусад нэгжийн мэдээг харуулдаггүй тул огт татахгүй: зөвхөн өөрийн мэдээ,
+  // мөн «аль хугацаанаас ирүүлж эхэлсэн» жижиг жагсаалт (config/starts, админ нэвтрэх үед шинэчлэгдэнэ).
+  if(!adm&&me&&fbDB&&window._get){const k=e=>e.unit+"|"+e.freq+"|"+e.period;
+    try{const [own,st]=await Promise.all([fbRest(window._r(fbDB,"data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"')),startsGet().catch(()=>[])]);
+      const nw=Object.values(own||{}).filter(e=>e&&e.unit===me),ks=new Set(nw.map(k));
+      arr=perStarts(st).concat(nw,(S.data||[]).filter(e=>e&&e.unit===me&&!ks.has(k(e))));}catch(e){arr=null;}}
   if(adm&&fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data"));if(s&&s.exists&&s.exists()){arr=Object.values(s.val()||{}).filter(e=>e&&e.unit);}}catch(e){}}
   if(!arr)arr=S.data||[];
   else if(S.user&&!S.user.isAdmin)mergeOwn(arr);
@@ -2231,6 +2287,7 @@ function planCollapse(sub,pl,headerCount,nq){
   sub.appendChild(head);sub.appendChild(body);
 }
 function tData(c){
+  planPeek();
   const AP=myActivePlans();
   if(!dFreqInit){dFreqInit=true;const act=AP||[];const has=f=>S.inds.some(i=>i.freq===f&&(i.plans||[]).some(p=>act.includes(p)));if(!has(dFreq)){const f=["week","month","quarter","year"].find(has);if(f){dFreq=f;dPer="";}}}
   const P=getPer();if(!dPer)dPer=smartDefaultPeriod(dFreq);
@@ -2523,6 +2580,7 @@ function distDirty(code,freq,period,did,pInds){
 async function saveDistrict(plan,period,did,pInds){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
+  if(!(await planFresh([plan])))return;
   const code=S.user.code,freq=dFreq;
   const vals={};pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)vals[i.id]=parseVal(el.value);});
   const stEl=document.getElementById("d_stat");
@@ -2554,6 +2612,7 @@ async function saveDistrict(plan,period,did,pInds){
 async function submitUnitDist(plan,period,pInds,dm){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
+  if(!(await planFresh([plan])))return;
   const code=S.user.code,freq=dFreq;
   // Илгээхийн өмнө серверийн мэдээгээр шинэчилж (өөр компьютер/хүн бөглөсөн тойргийг оруулж), өөрийн мэдээг нөхөж оруулна
   try{const r=await syncDist();if(!r.ok){toast("⚠️ Тойргийн мэдээг серверт хадгалж чадсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return;}}catch(e){toast("⚠️ Серверээс тойргийн мэдээг уншиж чадсангүй — дахин оролдоно уу","te");return;}
@@ -2734,6 +2793,7 @@ async function commitUnitPlan(plan,period,vals,hasAny){
 async function subDataForPlan(plan,period){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
+  if(!(await planFresh([plan])))return;
   const pInds=S.inds.filter(i=>i.freq===dFreq&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim()));
   const vals={};
   pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)vals[i.id]=parseVal(el.value);});
@@ -2757,6 +2817,7 @@ async function subDataForPlan(plan,period){
 }
 
 async function subData(){
+  if(!(await planFresh(myActivePlans().slice())))return;
   const AP=myActivePlans();
   const inds=S.inds.filter(i=>i.freq===dFreq);
   const filteredInds=AP.length>0?inds.filter(i=>(i.plans||[]).some(p=>AP.includes(p))):[];
@@ -5635,7 +5696,8 @@ async function saveInds(){
   if(fbDB&&window._set){
     try{
       const _cleanInds=JSON.parse(JSON.stringify(S.inds));
-      await window._set(window._r(fbDB,"config/indicators"),_cleanInds);
+      const _q=verHash(_cleanInds);
+      await window._upd(window._r(fbDB),{"config/indicators":_cleanInds,"config/ver/q":_q});S._indsH=_q; // асуулт, тэмдэглэгээ хамт бичигдэнэ
       const sg=S.inds.filter(i=>i.subgroup).map(i=>i.id+":"+i.subgroup);
       console.log("[SGA saveInds] Firebase OK. Subgroups:",sg);
       toast("✅ Хадгалагдлаа (Firebase OK)","ts");
