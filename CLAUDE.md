@@ -53,7 +53,7 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - Download budget (free 10 GB a month): units and executors never read other units' `data`. `config/ver` = {q: hash of `config/indicators`, s: hash of `config/starts`}, written only by the admin's page;
   other devices re-read questions only when `q` changes (`indsLoad`), so every write of `config/indicators` must go through `saveInds()` (questions and `q` in one write). `planFresh()` runs before every save or send
   and stops it when that plan's questions or active state changed. Never poll a node that can hold a file (survey templates are inside `survey/active`): poll with `shallow=true` first (`surveyTick`).
-- Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
+- Show save failures to the user (`saveFailMsg`, the messages in `obSubmit`); never show success before the server confirms.
 - Working days: always `dWork(day)` / `dOff(day)`, never a raw weekday test. Fixed public holidays are in `HOL_FIX`; moving ones (Цагаан сар, shifted days) are marked by the admin
   by clicking a day in «Хуанли» → `config/holidays/<date>` = `{n:"name"}` (day off) or `{w:1}` (working day). Wait for `holLoad()` before counting. A day off is never «бөглөөгүй».
 - SOS: record `daily/<unit>/<date>/<no>/sos` = `{ts,name,lat,lng,acc,lt}`. The signal goes first, the location is added and refreshed while the window is open.
@@ -61,6 +61,9 @@ Owner does not read code. Decide the best option yourself, then report in short 
   On phones the last executor is remembered (`sga_sosw`) and «Гарах» keeps the Firebase session, so the SOS button works on the sign-in page (owner's decision 2026-12-30);
   computers sign out fully. A unit or admin signing in on that phone clears it. Ахлах: `sosPoll()` covers the last 7 days on its first run after sign-in.
 - Executor's daily report: saved on the phone first (`sga_dout`), then sent by `doFlush()`; it never overwrites a newer server copy or a confirmed week. Statuses `net`/`lock`/`deny` stay on the phone.
+- Unit reports: `obSubmit()` puts the typed values in `sga_outbox` on the device the moment «Илгээх» is pressed, then checks and sends; the item is removed only after the server confirms.
+  Nothing else may write `data/`. `S.data` holds only what the server has; the form shows it through `obView()` (server copy + waiting values). Districts work the same way (`distBegin/distEnd`, `sga_dist_dirty`).
+  Redraw the form with `dataRedraw()`, never a bare `renderTab("data")` after an await: it keeps typed, unsent values. The browser's offline flag can be wrong: ask `netOn()` before giving up.
 - Executors have no chat: their pages must not call the old Apps Script. Chat «unread» = newer than the last seen id kept per account on the device; without it, only the last 7 days count.
 
 ## Test site (always use before changing the live site)
