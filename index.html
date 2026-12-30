@@ -130,6 +130,7 @@ x-i{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.24em;line-hei
 .bd_{background:#F9F1F1;color:var(--rd);border:1px solid #E3C5C9}.bw{background:#fff;color:#465066;border:1px solid #C9C2B3}
 .bi{background:#E9EDF4;color:#1F3A69;border:1px solid #C3CDDF}.bx{background:#fff;color:#465066;border:1px solid #C9C2B3}
 .brow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:600px){.mhide{display:none}}
 .ptabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
 .pt{padding:7px 15px;border:1px solid #C9C2B3;border-radius:4px;cursor:pointer;font-size:13px;font-weight:600;color:#465066;background:#fff;transition:background .2s,color .2s}
 .pt.on{border-color:var(--bl);background:var(--bl);color:#fff}
@@ -746,7 +747,7 @@ async function loadArchYear(y){
   _aYears[y]=1;
 }
 function archYear(a){return yrOf(a&&a.period)||yrOf(a&&a.date);}
-// Архивласан он зөвхөн «архив үзэх» горимд харагдана: зөвхөн админ «Архив» хэсгээс нээнэ (нэгжид архив нээх товч байхгүй — эзний шийдвэр). Өөр цэс рүү ороход горим хаагдана.
+// Архивласан он зөвхөн «архив үзэх» горимд харагдана: зөвхөн админ «Архив» хэсгээс нээнэ. Нэгж өөрийн өнгөрсөн оны мэдээг «Миний мэдээ»-ний оны табаас үзнэ (myYearLoad). Өөр цэс рүү ороход горим хаагдана.
 const ARC_TABS=["summary","audit","ai"];
 function arcYr(){return S.viewYear&&(S.yrArch||{})[S.viewYear]?S.viewYear:null;}
 async function setView(y){ // y: үзэх он; null — одоогийн
@@ -1199,7 +1200,7 @@ function adminLiveOff(){_admLive.forEach(f=>{try{f();}catch{}});_admLive=[];fbLi
 function doLogout(){
   adminLiveOff();
   const _bio=(()=>{try{return JSON.parse(localStorage.getItem("sga_bio")||"null");}catch{return null;}})(),_cu=_authMod&&_authMod.auth.currentUser;
-  arcExit();S.viewYear=null;S.user=null;stopChat();fillLanding();
+  arcExit();S.viewYear=null;S.user=null;S._myY=null;S._myYr=null;stopChat();fillLanding();
   if(_authMod&&!(_bio&&_cu&&_cu.email===_bio.email)){try{_authMod.signOut(_authMod.auth);}catch{}}
   setTimeout(()=>{try{bioBtn();}catch{}},50);
   document.getElementById("LP").style.display="flex";
@@ -2136,7 +2137,7 @@ function renderTabs(){
     const d=mk("div","tab"+(S.tab===t.id?" on":""));
     d.textContent=t.l;
     if(t.id==="chat"){const b=mk("span","tbadge");b.id="tbadge";b.style.display="none";b.textContent="0";d.appendChild(b);}
-    d.onclick=()=>{arcExit();renderTab(t.id);};
+    d.onclick=()=>{arcExit();S._myY=null;renderTab(t.id);};
     tb.appendChild(d);
   });
 }
@@ -2799,6 +2800,75 @@ function prtCur(){
   showPrintModal(S.user.name,dPer,inds.map(i=>[i.name,fV((e.values||{})[i.id],i.type)]));
 }
 
+// Илгээсэн мэдээг төлөвлөгөөгөөр бүлэглэж жагсаана. y: өнгөрсөн он (одоогийн бол null)
+function myList(card,rows,plans,y){
+  const t=e=>Date.parse(entDate(e))||0,mine=rows.slice().sort((a,b)=>t(b)-t(a));
+  if(!mine.length){const e=mk("div","empty");e.textContent=y?y+" онд илгээсэн мэдээ алга.":"Мэдээ байхгүй";card.appendChild(e);return;}
+  // Group by plan: each entry can belong to multiple plans; show under each plan
+  const planGroups={};
+  mine.forEach((e,i)=>{
+    // Find which plans this entry covers (has values for those plan's indicators)
+    const entryPlans=plans.filter(p=>{
+      const pInds=S.inds.filter(ind=>ind.freq===e.freq&&(ind.plans||[]).includes(p));
+      return pInds.some(ind=>e.values&&e.values[ind.id]!==undefined&&e.values[ind.id]!==null&&e.values[ind.id]!=="");
+    });
+    const groups=entryPlans.length?entryPlans:y&&(e.plans||[]).length?e.plans:["(Ангилалгүй)"];
+    groups.forEach(p=>{if(!planGroups[p])planGroups[p]=[];planGroups[p].push({e,i});});
+  });
+  // Render each group
+  Object.keys(planGroups).forEach(plan=>{
+    const its=planGroups[plan],lastD=its.map(x=>entDate(x.e)).filter(Boolean).reduce((m,x)=>!m||(Date.parse(x)||0)>(Date.parse(m)||0)?x:m,"");
+    const sub=mk("details","mdet"),ok=(y||"")+"|"+plan;sub.open=!!(S._mdOpen&&S._mdOpen[ok]);sub.ontoggle=()=>{S._mdOpen=S._mdOpen||{};S._mdOpen[ok]=sub.open;};
+    sub.innerHTML="<summary>📋 "+esc(planLabel(plan))+"<span class='mmeta'>· "+its.length+" удаа илгээсэн"+(lastD?" · сүүлд: "+esc(String(lastD).split(",")[0].slice(0,10)):"")+"</span><span class='mchev'>▾</span></summary>";
+    const subBody=mk("div","mbody");sub.appendChild(subBody);
+    if(plan!=="(Ангилалгүй)"){
+      const bAllEx=mk("button","btn bs");bAllEx.style.cssText="margin-bottom:8px;font-size:12px";
+      bAllEx.textContent="📊 «"+plan+"» — бүх хугацааг Excel-ээр татах ("+planGroups[plan].length+")";
+      bAllEx.onclick=(function(pl,items){return function(){exportUnitPlanHistory(S.user.code,S.user.name,pl,items.map(x=>x.e));};})(plan,planGroups[plan]);
+      subBody.appendChild(bAllEx);
+    }
+    const tw=mk("div","tw"),tbl=mk("table");
+    tbl.innerHTML="<tr><th>Хугацаа</th><th class='mhide'>Давтамж</th><th>Огноо</th><th></th></tr>";
+    planGroups[plan].forEach(({e,i})=>{
+      const tr=mk("tr");
+      tr.innerHTML="<td>"+esc(e.period)+"</td><td class='mhide'>"+(e.freq==="week"?"7 хоног":e.freq==="month"?"Сар":e.freq==="quarter"?"Улирал":"Жил")+"</td><td style='font-size:12px;color:var(--tx3)'>"+esc(entDate(e))+"</td><td></td>";
+      const bv=mk("button","btn bx");bv.textContent="Харах";bv.setAttribute("aria-expanded","false");
+      bv.onclick=(function(ent,pl,row){return function(){
+        const nx=row.nextElementSibling,on=!!(nx&&nx.dataset.v);bv.textContent=on?"Харах":"Хураах";bv.setAttribute("aria-expanded",String(!on));
+        if(on){nx.remove();return;}
+        const q=S.inds.filter(ind=>ind.freq===ent.freq&&(ind.plans||[]).includes(pl)),v=mk("tr"),td=mk("td");v.dataset.v="1";td.colSpan=4;td.style.cssText="white-space:normal;background:#FAF8F4";
+        td.innerHTML="<div style='position:sticky;left:0;max-width:calc(100vw - 135px)'>"+(q.length?q.map(ind=>"<div style='display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #ECE8DF'><span>"+esc(ind.name)+"</span><b style='text-align:right'>"+(esc(fV((ent.values||{})[ind.id],ind.type))||"—")+"</b></div>").join(""):"<div class='dz'>Асуулт олдсонгүй.</div>")+"</div>";
+        v.appendChild(td);row.after(v);};})(e,plan,tr);
+      tr.lastElementChild.appendChild(bv);
+      const bx=mk("button","btn bs");bx.textContent="📊";bx.title="Энэ хугацааг Excel-ээр татах";
+      bx.onclick=(function(ent,pl){return function(){exportUnitPlanHistory(S.user.code,S.user.name,pl,[ent]);};})(e,plan);
+      tr.lastElementChild.appendChild(bx);
+      const bp=mk("button","btn bi");bp.textContent="🖨️";
+      bp.onclick=(function(ent,pl){return function(){
+        const planInds=S.inds.filter(ind=>ind.freq===ent.freq&&(ind.plans||[]).includes(pl));
+        const rows=planInds.length?planInds.map(ind=>[ind.name,fV(ent.values[ind.id],ind.type)]):S.inds.filter(ind=>ind.freq===ent.freq).map(ind=>[ind.name,fV(ent.values[ind.id],ind.type)]);
+        showPrintModal(S.user.name,ent.period,rows);
+      };})(e,plan);
+      tr.lastElementChild.appendChild(bp);
+      tbl.appendChild(tr);
+    });
+    tw.appendChild(tbl);subBody.appendChild(tw);card.appendChild(sub);
+  });
+}
+// Нэгжийн өөрийн өнгөрсөн оны мэдээ. Оны табыг нээх үед л, зөвхөн тухайн нэгжийнхийг уншина; S.data-д нийлүүлэхгүй тул одоогийн мэдээтэй холилдохгүй, засагдахгүй
+async function myYearLoad(y){
+  const me=S.user.code,C=S._myYr=S._myYr||{},k=me+"|"+y;
+  // Хариуг биш, хүсэлтийг нь хадгална: давхар дарахад дахин татахгүй; амжилтгүй бол дараагийн удаа шинээр уншина
+  if((S.yrArch||{})[y]&&!C[k])C[k]=fbRest(window._r(fbDB,"config/yearArchive/"+y+"/data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"'))
+    .then(v=>Object.values(v||{}).filter(e=>e&&e.unit===me)).catch(e=>{delete C[k];throw e;});
+  const A=await C[k]||[],ks=new Set(A.map(e=>e.freq+"|"+e.period));
+  return y<curYear()?A.concat((S.data||[]).filter(e=>e&&e.unit===me&&yrOf(e.period)===y&&!ks.has(e.freq+"|"+e.period))):A;
+}
+function myYears(){
+  const ys=new Set(Object.keys(S.yrArch||{}).map(Number));
+  (S.data||[]).forEach(e=>{const y=e&&e.unit===S.user.code?yrOf(e.period):null;if(y&&y>=2020&&y<curYear())ys.add(y);});
+  return [...ys].sort((a,b)=>b-a);
+}
 function tMyData(c){
   // ===== Telegram групп холбоос (нэгжийн өөрийнх нь эрх) =====
   const tgCard=mk("div","card");
@@ -2820,7 +2890,7 @@ function tMyData(c){
   }
   tgCard.appendChild(tgBr);
   // Нэг л удаа дахин зурна: сан хоосон (он архивласны дараа) эсвэл холбоогүй үед _ownMerged тавигдахгүй тул хязгааргүй давтагдаж хуудас гацдаг байсан
-  if(!S._ownMerged&&!S._ownTry){S._ownTry=true;getAllEntries().then(()=>{if(S.tab==="mydata")renderTab("mydata");}).finally(()=>{S._ownTry=false;});}
+  if(!S._myY&&!S._ownMerged&&!S._ownTry){S._ownTry=true;getAllEntries().then(()=>{if(S.tab==="mydata")renderTab("mydata");}).finally(()=>{S._ownTry=false;});}
   // ===== Илгээсэн судалгаа =====
   let svc=null;
   const svIds=Object.keys(S.activeSurveys||{}).filter(sid=>S.surveyResps[sid]&&S.surveyResps[sid][S.user.code]);
@@ -2837,54 +2907,22 @@ function tMyData(c){
       box.innerHTML=h+"</div>";svc.appendChild(box);
     });
   }
-  const mine=S.data.filter(d=>d.unit===S.user.code).sort((a,b)=>b.date>a.date?1:-1);
-  const card=mk("div","card");card.innerHTML="<h2>📂 Миний мэдээ</h2><p style='font-size:13px;color:#5C6577;margin:-4px 0 12px'>Төлөвлөгөөн дээр дарахад илгээсэн мэдээ огноогоороо гарна.</p>";
-  if(!mine.length){card.innerHTML+="<div class='empty'>Мэдээ байхгүй</div>";}
-  else{
-    // Group by plan: each entry can belong to multiple plans; show under each plan
-    const planGroups={};
-    mine.forEach((e,i)=>{
-      // Find which plans this entry covers (has values for those plan's indicators)
-      const entryPlans=S.plans.filter(p=>{
-        const pInds=S.inds.filter(ind=>ind.freq===e.freq&&(ind.plans||[]).includes(p));
-        return pInds.some(ind=>e.values&&e.values[ind.id]!==undefined&&e.values[ind.id]!==null&&e.values[ind.id]!=="");
-      });
-      const groups=entryPlans.length?entryPlans:["(Ангилалгүй)"];
-      groups.forEach(p=>{if(!planGroups[p])planGroups[p]=[];planGroups[p].push({e,i});});
-    });
-    // Render each group
-    Object.keys(planGroups).forEach(plan=>{
-      const its=planGroups[plan],lastD=its.map(x=>entDate(x.e)).filter(Boolean).reduce((m,x)=>!m||(Date.parse(x)||0)>(Date.parse(m)||0)?x:m,"");
-      const sub=mk("details","mdet");sub.open=!!(S._mdOpen&&S._mdOpen[plan]);sub.ontoggle=()=>{S._mdOpen=S._mdOpen||{};S._mdOpen[plan]=sub.open;};
-      sub.innerHTML="<summary>📋 "+esc(planLabel(plan))+"<span class='mmeta'>· "+its.length+" удаа илгээсэн"+(lastD?" · сүүлд: "+esc(String(lastD).split(",")[0].slice(0,10)):"")+"</span><span class='mchev'>▾</span></summary>";
-      const subBody=mk("div","mbody");sub.appendChild(subBody);
-      if(plan!=="(Ангилалгүй)"){
-        const bAllEx=mk("button","btn bs");bAllEx.style.cssText="margin-bottom:8px;font-size:12px";
-        bAllEx.textContent="📊 «"+plan+"» — бүх хугацааг Excel-ээр татах ("+planGroups[plan].length+")";
-        bAllEx.onclick=(function(pl,items){return function(){exportUnitPlanHistory(S.user.code,S.user.name,pl,items.map(x=>x.e));};})(plan,planGroups[plan]);
-        subBody.appendChild(bAllEx);
-      }
-      const tw=mk("div","tw"),tbl=mk("table");
-      tbl.innerHTML="<tr><th>Хугацаа</th><th>Давтамж</th><th>Огноо</th><th></th></tr>";
-      planGroups[plan].forEach(({e,i})=>{
-        const tr=mk("tr");
-        tr.innerHTML="<td>"+e.period+"</td><td>"+(e.freq==="week"?"7 хоног":e.freq==="month"?"Сар":e.freq==="quarter"?"Улирал":"Жил")+"</td><td style='font-size:12px;color:var(--tx3)'>"+esc(entDate(e))+"</td><td></td>";
-        const bx=mk("button","btn bs");bx.textContent="📊";bx.title="Энэ хугацааг Excel-ээр татах";
-        bx.onclick=(function(ent,pl){return function(){exportUnitPlanHistory(S.user.code,S.user.name,pl,[ent]);};})(e,plan);
-        tr.lastElementChild.appendChild(bx);
-        const bp=mk("button","btn bi");bp.textContent="🖨️";
-        bp.onclick=(function(ent,pl){return function(){
-          const planInds=S.inds.filter(ind=>ind.freq===ent.freq&&(ind.plans||[]).includes(pl));
-          const rows=planInds.length?planInds.map(ind=>[ind.name,fV(ent.values[ind.id],ind.type)]):S.inds.filter(ind=>ind.freq===ent.freq).map(ind=>[ind.name,fV(ent.values[ind.id],ind.type)]);
-          showPrintModal(S.user.name,ent.period,rows);
-        };})(e,plan);
-        tr.lastElementChild.appendChild(bp);
-        tbl.appendChild(tr);
-      });
-      tw.appendChild(tbl);subBody.appendChild(tw);card.appendChild(sub);
-    });
-  }
+  const ys=myYears(),y=ys.includes(S._myY)?S._myY:null,card=mk("div","card");
+  card.innerHTML="<h2>📂 Миний мэдээ</h2>";
+  if(ys.length){const tb=mk("div","ptabs");
+    [[null,(S.yrArch||{})[curYear()]?"Одоогийн":curYear()+" он"],...ys.map(v=>[v,v+" он"])].forEach(([v,l])=>{const b=mk("button","pt"+(v===y?" on":""));b.type="button";b.textContent=l;b.setAttribute("aria-pressed",String(v===y));b.onclick=()=>{S._myY=v;renderTab("mydata");};tb.appendChild(b);});
+    card.appendChild(tb);}
+  const ld=mk("p");ld.style.cssText="font-size:13px;color:#5C6577;margin:-4px 0 12px";ld.textContent=y?y+" онд илгээсэн мэдээ. Зөвхөн үзнэ, засахгүй.":"Төлөвлөгөөн дээр дарахад илгээсэн мэдээ огноогоороо гарна.";card.appendChild(ld);
   c.appendChild(card);
+  if(y){
+    const box=mk("div");card.appendChild(box);
+    const load=async()=>{box.innerHTML="<div class='empty'>Ачаалж байна…</div>";
+      try{const rows=await myYearLoad(y);if(!box.isConnected)return;box.innerHTML="";myList(box,rows,(S.yrArch||{})[y]?S.plans.filter(p=>planYr(p)===y):curPlans(),y);}
+      catch(e){console.error("[SGA] my year",e);if(!box.isConnected)return;box.innerHTML="<div class='empty'>"+y+" оны мэдээг ачаалж чадсангүй. Интернэтээ шалгана уу.</div>";
+        const b=mk("button","btn bx");b.textContent="Дахин оролдох";b.onclick=load;const w=mk("div");w.style.textAlign="center";w.appendChild(b);box.appendChild(w);}};
+    load();return;
+  }
+  myList(card,S.data.filter(d=>d.unit===S.user.code&&!(yrOf(d.period)<curYear()&&yrOf(d.period))),curPlans(),null);
   if(svc)c.appendChild(svc);
   c.appendChild(tgCard);
 }
@@ -2895,9 +2933,9 @@ async function exportUnitPlanHistory(ucode,uname,plan,entries){
   try{await loadSheetJS();}catch{return toast("Excel сан ачаалагдсангүй — интернэтээ шалгана уу","te");}
   const inds=S.inds.filter(i=>(i.plans||[]).some(p=>p&&p.trim()===plan.trim()));
   const fV2=(v,t)=>{if(v===undefined||v===null||v==="")return "";const s=String(v).trim();if(t!=="text"&&/^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(s))return parseFloat(s.replace(/,/g,""));return s;};
-  const sorted=entries.slice().sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+  const sorted=entries.slice().sort((a,b)=>Date.parse(entDate(a))-Date.parse(entDate(b)));
   const aoa=[["Хугацаа","Давтамж","Илгээсэн огноо",...inds.map(i=>i.name)]];
-  sorted.forEach(e=>{aoa.push([e.period,e.freq==="week"?"7 хоног":e.freq==="month"?"Сар бүр":e.freq==="quarter"?"Улирал бүр":"Жил бүр",e.date||"",...inds.map(i=>fV2(e.values&&e.values[i.id],i.type))]);});
+  sorted.forEach(e=>{aoa.push([e.period,e.freq==="week"?"7 хоног":e.freq==="month"?"Сар бүр":e.freq==="quarter"?"Улирал бүр":"Жил бүр",entDate(e),...inds.map(i=>fV2(e.values&&e.values[i.id],i.type))]);});
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),plan.substring(0,31));
   XLSX.writeFile(wb,ucode+"_"+uname.replace(/[\\\/\?\*\[\]:]/g," ")+"_"+plan.replace(/[\\\/\?\*\[\]:]/g," ")+".xlsx");

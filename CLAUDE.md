@@ -37,8 +37,10 @@ Owner does not read code. Decide the best option yourself, then report in short 
   after copy + read-back + compare. They load only when opened (`yrOpen`); never load them at boot. The older `archives` snapshots are incomplete:
   never delete data because a snapshot exists.
 - Archive mode (`arcYr()`, `setView(y)`, `arcExit()`): an archived year is shown only here, even when it is still the current calendar year. Entered from «Архив» → year
-  (Нэгдсэн дүн, Нэгж бүрийн ирүүлэлт, AI тайлан), admin only; units get no archive button (owner's decision 2026-12-30); any menu click ends it and takes the archived entries out of `S.data`/`S.dist` (`yrClose`).
+  (Нэгдсэн дүн, Нэгж бүрийн ирүүлэлт, AI тайлан), admin only; any menu click ends it and takes the archived entries out of `S.data`/`S.dist` (`yrClose`).
   Everywhere else use `curPlans()`/`yearPlans()`, never raw `S.plans`, so archived plan names do not come back (owner's request).
+- Units see their own past years in «Миний мэдээ» → year tabs (`myYearLoad`): read only, own reports only, read from `config/yearArchive/<y>/data` when the tab is opened,
+  kept in `S._myYr` and never merged into `S.data` (owner's decision 2026-12-30; it replaced an «архив нээх» button).
 - Never show people or units ranked by activity to ахлах/гүйцэтгэгч (owner's decision 2026-12-30). The ranking `rankCard()` is admin only, on the home page, computed from
   `daily/` when opened, never stored. The old shared copy `config/kpi/top` is dropped by `kpiClean()` and deleted from the DB when the admin opens the home page.
 - Landing «идэвхтэй төлөвлөгөө» = `S.activePlans.length` as last read on that device (`sga_planN`, `planCountSave()`), hidden when 0, unknown or older than 7 days;
