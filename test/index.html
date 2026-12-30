@@ -6181,7 +6181,7 @@ async function dExec(c){
   const day=S._dxDay,r=R[day]||{},v=r.v||{};
   form.innerHTML="";const fh=mk("div");fh.className="dctl";
   fh.innerHTML="<h2 style='margin:0;border:0;padding:0;flex:1;min-width:220px'>✍️ "+(day===today?"Өнөөдрийн":dLab(day)+"-ны")+" мэдээ</h2>";
-  const sel=mk("select");days.slice().reverse().forEach(d=>{const o=mk("option");o.value=d;o.textContent=dLab(d)+(d===today?" (өнөөдөр)":"")+(R[d]?" ✓":"");if(d===day)o.selected=true;sel.appendChild(o);});
+  const sel=mk("select");days.slice().reverse().forEach(d=>{const o=mk("option");o.value=d;o.textContent=dLab(d)+(d===today?" (өнөөдөр)":"")+(QI[d]?" · илгээгдээгүй":R[d]?" ✓":"");if(d===day)o.selected=true;sel.appendChild(o);});
   sel.onchange=()=>{S._dxDay=sel.value;c.innerHTML="";dExec(c);};fh.appendChild(sel);form.appendChild(fh);
   if(r.ts)form.insertAdjacentHTML("beforeend","<div class='dz' style='margin:-6px 0 8px'>"+(QI[day]?"Утсанд хадгалсан":"Хадгалсан")+": "+chatT(r.ts)+" — засаад дахин хадгалж болно.</div>");
   DQ.forEach((q,i)=>{
