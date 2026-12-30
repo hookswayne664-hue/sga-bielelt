@@ -2133,6 +2133,7 @@ function renderTabs(){
   else if(!isA){tabs.push({id:"data",l:"📋 Мэдээ оруулах"});tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"mydata",l:"📂 Миний мэдээ"});}
   if(!isExec()){tabs.push({id:"calendar",l:"🗓️ Хуанли"});tabs.push({id:"chat",l:"💬 Чат"});if(!isA)tabs.push({id:"staff",l:"👥 Шийдвэр гүйцэтгэгчид"});}
   if(isA){tabs.push({id:"summary",l:"📊 Нэгдсэн дүн"});tabs.push({id:"audit",l:"🧾 Биелэлт ирүүлэлт"});tabs.push({id:"daily",l:"📝 Өдрийн мэдээ"});tabs.push({id:"survey",l:"📋 Судалгаа"});tabs.push({id:"ai",l:"✨ AI Тайлан"});tabs.push({id:"files",l:"📎 Файлын сан"});tabs.push({id:"archive",l:"📁 Архив"});tabs.push({id:"gsheets",l:"🔗 Хэргийн бүртгэл"});tabs.push({id:"config",l:"⚙️ Тохиргоо"});}
+  tabs.push({id:"guide",l:"ℹ️ Заавар"});
   const tb=document.getElementById("TB");tb.innerHTML="";
   tabs.forEach(t=>{
     const d=mk("div","tab"+(S.tab===t.id?" on":""));
@@ -2142,8 +2143,18 @@ function renderTabs(){
     tb.appendChild(d);
   });
 }
+// Хэрэглэх заавар: zaavar/*.pdf файлууд сайттай хамт байрлана (Firebase-ийн татах хязгаарт орохгүй), зөвхөн товч дарахад татагдана.
+function tGuide(c){
+  const card=mk("div","card");card.innerHTML="<h2>ℹ️ Сайт ашиглах заавар</h2><p class='dlead'>Зурагтай, А4 хэмжээний 2 хуудас. Утсандаа хадгалах эсвэл хэвлэж болно.</p>";
+  const L=[["guitsetgegch","Шийдвэр гүйцэтгэгчийн заавар","Нэвтрэх, өдрийн мэдээ бөглөх, SOS, түгээмэл асуулт"]];
+  if(!isExec())L.unshift(["ahlah","Ахлах шийдвэр гүйцэтгэгчийн заавар","Нэвтрэх, 7 хоногийг баталгаажуулах, эрх нээх, SOS хүлээн авах, түгээмэл асуулт"]);
+  L.forEach(([f,t,d])=>{const u=(SGA_TEST?"../":"")+"zaavar/"+f+".pdf",r=mk("div");r.style.cssText="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--bd)";
+    r.innerHTML="<div style='flex:1;min-width:220px'><div style='font-weight:700'>"+t+"</div><div class='dz' style='margin-top:2px'>"+d+"</div></div><a class='btn bx' style='text-decoration:none' target='_blank' rel='noopener' href='"+u+"'>Нээж үзэх</a><a class='btn bp' style='text-decoration:none' href='"+u+"' download='ШГА Биелэлт - "+t+".pdf'>⬇ Татах</a>";
+    card.appendChild(r);});
+  c.appendChild(card);
+}
 function renderTab(id){
-  if(isExec()&&!["home","daily","mydata"].includes(id))id="home";
+  if(isExec()&&!["home","daily","mydata","guide"].includes(id))id="home";
   if(!ARC_TABS.includes(id))arcExit();
   S.tab=id;renderTabs();
   const c=document.getElementById("MC");c.innerHTML="";arcBar(c);
@@ -2162,6 +2173,7 @@ function renderTab(id){
   else if(id==="staff")tStaff(c);
   else if(id==="calendar")tCalendar(c);
   else if(id==="daily")tDaily(c);
+  else if(id==="guide")tGuide(c);
 }
 
 // Нэгж "Мэдээ оруулах" руу ороход аль period-г анхны утгаар харуулахыг тодорхойлно.
@@ -5945,7 +5957,7 @@ async function dExec(c){
   const u=S.user.code,no=String(S.user.person.no),nm=S.user.person.name||"",today=ymd(new Date());
   const days=[];{const d=new Date();while(days.length<7){const s=ymd(d);if(dWork(s)||s===today)days.unshift(s);d.setDate(d.getDate()-1);}}
   if(!S._dxDay||!days.includes(S._dxDay))S._dxDay=today;
-  const head=mk("div","card");head.innerHTML="<h2>📝 Өдрийн мэдээ — "+esc(no)+"-р тойрог"+(nm?" · "+esc(nm):"")+"</h2><p class='dlead'>Ажлын өдөр бүр тухайн өдөр <b>ажиллагаа явуулсан гүйцэтгэх баримт бичгийн тоог</b> бичнэ. Нэг баримт бичиг дээр нэг өдөр хэд хэдэн удаа ажилласан ч 1 гэж тоолно.</p>";
+  const head=mk("div","card");head.innerHTML="<h2>📝 Өдрийн мэдээ — "+esc(no)+"-р тойрог"+(nm?" · "+esc(nm):"")+"</h2><p class='dlead'>Ажлын өдөр бүр тухайн өдөр <b>ажиллагаа явуулсан гүйцэтгэх баримт бичгийн тоог</b> бичнэ. Нэг баримт бичиг дээр нэг өдөр хэд хэдэн удаа ажилласан ч 1 гэж тоолно.</p><p style='margin:8px 0 0'><a href='#' onclick='renderTab(\"guide\");return false' style='color:#12264A;font-weight:600'>Сайт ашиглах заавар</a></p>";
   c.appendChild(head);
   const hist=mk("div","card"),form=mk("div","card");
   if(innerWidth<700){c.appendChild(form);c.appendChild(hist);}else{c.appendChild(hist);c.appendChild(form);}
