@@ -859,7 +859,7 @@ async function bootLoad(who){
     try{
       const sl=await window._get(window._r(fbDB,"locked"));
       if(sl&&sl.exists&&sl.exists()){S.lockedPeriods=sl.val()||[];try{localStorage.setItem("sga_locked",JSON.stringify(S.lockedPeriods));}catch{}}
-      const sa=ex?null:await window._get(window._r(fbDB,"archives"));
+      const sa=full?await window._get(window._r(fbDB,"archives")):null; // архивыг зөвхөн админ ашиглана (хамгийн том хэсгийн нэг)
       if(sa&&sa.exists&&sa.exists()){const av=sa.val();S.archives=av?Object.values(av):[];try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}}
       // Шинэ: survey/active/{id} — олон судалгаа
       const sact=ex?null:await window._get(window._r(fbDB,"survey/active"));
