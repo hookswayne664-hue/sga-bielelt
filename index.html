@@ -702,14 +702,14 @@ async function syncDist(){
   let ok=true;
   if(!isAdm&&window._set){
     for(const [k,r] of Object.entries(local)){
-      if(r.unit!==S.user.code)continue;
+      if(r.unit!==S.user.code||_yrObjs.has(r))continue;
       const sv=server[k];
       if(!sv||(r.ts||0)>(sv.ts||0)){
         try{await window._set(window._r(fbDB,"config/dist/"+S.user.code+"/"+k),r);}catch(e){ok=false;console.error("[SGA syncDist] upload fail",k,e);}
       }
     }
   }
-  try{localStorage.setItem("sga_dist",JSON.stringify(S.dist));}catch{}
+  try{saveDistLocal();}catch{}
   return {ok};
 }
 async function savePlanModes(){
@@ -738,6 +738,7 @@ function dataYears(){
   (S.data||[]).forEach(e=>{const y=yrOf(e&&e.period);if(y&&y>=2020&&y<=curYear())ys.add(y);});
   (S.archives||[]).forEach(a=>{const y=archYear(a);if(y&&y>=2020&&y<=curYear())ys.add(y);});
   if(S.viewYear)ys.add(S.viewYear);
+  Object.keys(S.yrArch||{}).forEach(y=>ys.add(+y));
   return [...ys].sort((a,b)=>b-a);
 }
 function yearSelector(){
@@ -745,7 +746,7 @@ function yearSelector(){
   let sel=document.getElementById("yrSel");
   if(!sel){sel=document.createElement("select");sel.id="yrSel";sel.title="Харах он";sel.setAttribute("aria-label","Харах он");
     sel.style.cssText="padding:5px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg2);color:var(--tx);font-weight:600;font-size:13px;cursor:pointer";
-    sel.onchange=()=>{const y=+sel.value;S.viewYear=y===curYear()?null:y;yearSelector();renderTab(S.tab);
+    sel.onchange=async()=>{const y=+sel.value;S.viewYear=y===curYear()?null:y;yearSelector();if(S.viewYear)await yrOpen(y);renderTab(S.tab);
       if(S.viewYear)toast("📅 "+y+" оны мэдээг харж байна. Шинэ мэдээ оруулахад одоогийн он хэвээр","ts");};
     nav.insertBefore(sel,nav.firstChild);}
   sel.innerHTML="";dataYears().forEach(y=>{const o=document.createElement("option");o.value=y;o.textContent="📅 "+y+" он";if(y===viewYear())o.selected=true;sel.appendChild(o);});
@@ -775,6 +776,92 @@ function getPer(){
   for(let i=0;i<4;i++){let qq=Math.ceil(m/3)-i,yy=y;if(qq<=0){qq+=4;yy--;}q.push(yy+" оны "+qq+"-р улирал");}
   for(let i=0;i<5;i++){yr.push((y-i)+" оны жилийн эцэс");}
   return{w,mn,q,yr};
+}
+
+// ===== ОНЫ АРХИВ =====
+// Дууссан оны бүх мэдээг config/yearArchive/<он>/{data,dist} руу шилжүүлнэ; config/yearArchives/<он> = {ts,n,dn} тэмдэглэгээ.
+// Архивласан мэдээ сайт нээхэд татагдахгүй: зөвхөн «Нээх» дарах эсвэл дээд талын «Он» сонгоход уншина, төхөөрөмжид хадгалахгүй.
+const _yrObjs=new WeakSet(),_yrLoaded={};
+function saveDataLocal(){localStorage.setItem("sga_data",JSON.stringify(S.data.filter(e=>!_yrObjs.has(e))));}
+function saveDistLocal(){localStorage.setItem("sga_dist",JSON.stringify(Object.fromEntries(Object.entries(S.dist).filter(([,r])=>!_yrObjs.has(r)))));}
+function yrMarks(v){
+  S.yrArch=v||{};let seen={};try{seen=JSON.parse(localStorage.getItem("sga_yrSeen")||"{}")||{};}catch{}
+  let ch=false,dirty=false;try{dirty=localStorage.getItem("sga_dist_dirty")==="1";}catch{}
+  Object.entries(S.yrArch).forEach(([y,m])=>{if(!m||seen[y]===m.ts)return;seen[y]=m.ts;ch=true;
+    S.data=S.data.filter(e=>yrOf(e&&e.period)!==+y);
+    if(!dirty)Object.keys(S.dist||{}).forEach(k=>{if(yrOf((S.dist[k]||{}).period)===+y)delete S.dist[k];});});
+  if(ch){S._all=null;S._allTs=0;try{saveDataLocal();saveDistLocal();localStorage.removeItem("sga_starts");localStorage.setItem("sga_yrSeen",JSON.stringify(seen));}catch{}}
+}
+async function yrOpen(y){
+  if(!(S.yrArch||{})[y]||_yrLoaded[y])return true;
+  if(isExec())return true;
+  const adm=fbIsAdm(),me=S.user.code,p="config/yearArchive/"+y;
+  try{
+    const D=adm?await dbGet(p+"/data"):await fbRest(window._r(fbDB,p+"/data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"'));
+    const T=adm?await dbGet(p+"/dist"):{[me]:await dbGet(p+"/dist/"+me)};
+    const k=e=>e.unit+"|"+e.freq+"|"+e.period,ks=new Set(S.data.map(k));
+    Object.values(D||{}).forEach(e=>{if(e&&e.unit&&!ks.has(k(e))){_yrObjs.add(e);S.data.push(e);}});
+    Object.values(T||{}).forEach(m=>Object.entries(m||{}).forEach(([i,r])=>{if(r&&!S.dist[i]){_yrObjs.add(r);S.dist[i]=r;}}));
+    _yrLoaded[y]=1;return true;
+  }catch(e){console.error("[SGA] year archive",e);toast(y+" оны архивыг ачаалж чадсангүй. Дахин оролдоно уу.","te");return false;}
+}
+// Firebase null, хоосон утгыг хадгалдаггүй тул харьцуулахдаа тэдгээрийг хасаж, түлхүүрийг эрэмбэлнэ
+function yrCanon(v){if(v===null||v===undefined)return undefined;if(typeof v!=="object")return v;const o={};Object.keys(v).sort().forEach(k=>{const x=yrCanon(v[k]);if(x!==undefined)o[k]=x;});return Object.keys(o).length?o:undefined;}
+function yrSame(a,b){return JSON.stringify(yrCanon(a))===JSON.stringify(yrCanon(b));}
+async function yrCollect(y){
+  const [D,T]=await Promise.all([dbGet("data"),dbGet("config/dist")]);
+  const data={},dist={},srv={};
+  Object.entries(D||{}).forEach(([k,e])=>{if(e&&yrOf(e.period)===y){data[k]=e;srv[k]=e;}});
+  // Зөвхөн энэ төхөөрөмжид үлдсэн хуучин бичлэгийг ч хамт архивлана (алдагдуулахгүй)
+  const have=new Set(Object.values(data).map(e=>e.unit+"|"+e.freq+"|"+e.period));let extra=0;
+  S.data.forEach(e=>{if(!e||!e.unit||_yrObjs.has(e)||yrOf(e.period)!==y||have.has(e.unit+"|"+e.freq+"|"+e.period))return;
+    data[e.unit+"_"+e.freq+"_"+e.period.replace(/[.#$\[\]\/\s]/g,"_")]=cleanForDB(e);extra++;});
+  Object.entries(T||{}).forEach(([u,m])=>Object.entries(m||{}).forEach(([k,r])=>{if(r&&yrOf(r.period)===y)dist[u+"/"+k]=r;}));
+  return{data,dist,srv,extra,n:Object.keys(data).length,dn:Object.keys(dist).length};
+}
+async function yrArchive(y,say){
+  const c=await yrCollect(y);
+  if(!c.n&&!c.dn){say("Архивлах мэдээ алга.");return false;}
+  if(!confirm(y+" оны "+c.n+" мэдээ, "+c.dn+" тойргийн бичлэгийг архивт шилжүүлэх үү?\n\nУстгахгүй, архиваас нээж үзнэ. Төлөвлөгөөнүүд идэвхгүй болж, Телеграм сануулга унтарна. Телеграм мэдэгдэл явахгүй."))return false;
+  if(SGA_TEST){testBlock();say("Туршилт: "+c.n+" мэдээ, "+c.dn+" тойргийн бичлэг шилжих байсан. Юу ч өөрчлөөгүй.");return false;}
+  const p="config/yearArchive/"+y,up={};
+  Object.entries(c.data).forEach(([k,e])=>up["data/"+k]=e);Object.entries(c.dist).forEach(([k,e])=>up["dist/"+k]=e);
+  say("1/3. Архивт хуулж байна…");await window._upd(window._r(fbDB,p),up);
+  say("2/3. Хуулбарыг нэг бүрчлэн тулгаж байна…");
+  const [A,B]=await Promise.all([dbGet(p+"/data"),dbGet(p+"/dist")]);
+  const bad=Object.keys(c.data).filter(k=>!yrSame(c.data[k],(A||{})[k])).length+Object.keys(c.dist).filter(k=>{const [u,i]=k.split("/");return !yrSame(c.dist[k],((B||{})[u]||{})[i]);}).length;
+  if(bad){say("Зогслоо: "+bad+" бичлэг таарсангүй. Идэвхтэй жагсаалтаас юу ч хасаагүй.");return false;}
+  const now=await yrCollect(y),moved=Object.keys(now.srv).some(k=>!yrSame(now.srv[k],c.srv[k]))||Object.keys(now.dist).some(k=>!yrSame(now.dist[k],c.dist[k]));
+  if(moved){say("Зогслоо: энэ хооронд шинэ мэдээ орж ирлээ. Идэвхтэй жагсаалтаас юу ч хасаагүй. Дахин дарна уу.");return false;}
+  say("3/3. Идэвхтэй жагсаалтаас хасаж байна…");
+  const off=Object.assign({},S.planDeadlinesOff||{},S.planDeadlines||{}),fin={};
+  Object.keys(c.srv).forEach(k=>fin["data/"+k]=null);Object.keys(c.dist).forEach(k=>fin["config/dist/"+k]=null);
+  const mark={ts:Date.now(),n:Object.keys(A||{}).length,dn:Object.values(B||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0)};
+  fin["config/yearArchives/"+y]=mark;fin["activePlans"]=null;fin["config/planDeadlines"]=null;fin["config/planDeadlinesOff"]=Object.keys(off).length?off:null;
+  await window._upd(window._r(fbDB),fin); // бүгд нэг дор: эсвэл бүгд хийгдэнэ, эсвэл юу ч өөрчлөгдөхгүй
+  S.activePlans=[];S.planDeadlines={};S.planDeadlinesOff=off;
+  try{localStorage.setItem("sga_aplans","[]");localStorage.setItem("sga_planDeadlines","{}");localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(off));}catch{}
+  delete _yrLoaded[y];yrMarks(Object.assign({},S.yrArch,{[y]:mark}));
+  const left=await yrCollect(y);
+  say(y+" он архивлагдлаа: "+mark.n+" мэдээ, "+mark.dn+" тойргийн бичлэг. Идэвхтэй жагсаалтад үлдсэн: "+left.n+".");return true;
+}
+function yrCard(c){
+  const ys=[...new Set(S.data.filter(e=>e&&!_yrObjs.has(e)).map(e=>yrOf(e.period)).filter(Boolean))].sort((a,b)=>b-a);
+  Object.entries(S.yrArch||{}).sort((a,b)=>b[0]-a[0]).forEach(([y,m])=>{
+    const card=mk("div","card");card.innerHTML="<h2>"+y+" оны бүрэн архив</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>"+m.n+" мэдээ, "+m.dn+" тойргийн бичлэг. Сайт нээхэд ачаалагдахгүй, зөвхөн энд нээхэд уншина.</p>";
+    const b=mk("button","btn bx");b.disabled=!!_yrLoaded[y];b.textContent=_yrLoaded[y]?"Нээлттэй: «Нэгдсэн дүн» хэсэгт харагдана":"Нээх";
+    b.onclick=async()=>{b.disabled=true;b.textContent="Ачаалж байна…";if(await yrOpen(+y))toast(y+" оны мэдээ «Нэгдсэн дүн» хэсэгт харагдана","ts");renderTab("archive");};
+    card.appendChild(b);c.appendChild(card);
+  });
+  ys.forEach(y=>{
+    const n=S.data.filter(e=>e&&!_yrObjs.has(e)&&yrOf(e.period)===y).length;
+    const card=mk("div","card");card.innerHTML="<h2>"+y+" оныг архивлах</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>Идэвхтэй жагсаалтад "+n+" мэдээ байна. Бүгдийг архивт хуулж, нэг бүрчлэн тулгасны дараа л жагсаалтаас хасна.</p>";
+    const b=mk("button","btn bp");b.textContent=y+" оны бүх мэдээг архивлах";const st=mk("div");st.style.cssText="font-size:13px;margin-top:10px;font-weight:600";st.setAttribute("role","status");
+    b.onclick=async()=>{b.disabled=true;let ok=false,last="";const say=t=>{last=t;st.textContent=t;};
+      try{ok=await yrArchive(y,say);}catch(e){console.error("[SGA] year archive",e);say("Амжилтгүй боллоо. Дахин оролдоно уу.");}
+      b.disabled=false;if(ok){renderTab("archive");const n2=mk("div","card");n2.style.fontWeight="600";n2.textContent=last;const mc=document.getElementById("MC");mc.insertBefore(n2,mc.firstChild);}};
+    card.appendChild(b);card.appendChild(st);c.appendChild(card);
+  });
 }
 
 // ===== API =====
@@ -815,9 +902,9 @@ async function initFB(){
     const t=new Promise((_,r)=>setTimeout(()=>r("timeout"),5000));
     const l=async()=>{
       const{initializeApp}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js");
-      const{getDatabase,ref,get,set,onValue,goOffline,goOnline}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js");
+      const{getDatabase,ref,get,set,update,onValue,goOffline,goOnline}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js");
       const app=initializeApp(FC);window._fbApp=app;fbDB=getDatabase(app);
-      window._r=ref;window._get=get;window._set=SGA_TEST?async()=>{testBlock();}:set;window._onVal=onValue;window._goOff=()=>goOffline(fbDB);window._goOn=()=>goOnline(fbDB);if(window.fbConnWrap)fbConnWrap();
+      window._r=ref;window._get=get;window._set=SGA_TEST?async()=>{testBlock();}:set;window._upd=SGA_TEST?async()=>{testBlock();}:update;window._onVal=onValue;window._goOff=()=>goOffline(fbDB);window._goOn=()=>goOnline(fbDB);if(window.fbConnWrap)fbConnWrap();
       try{goOffline(fbDB);}catch{} // байнгын холболтыг зөвхөн админ нээнэ (enterApp)
     };
     await Promise.race([l(),t]);
@@ -833,7 +920,7 @@ async function initLogin(){
   try{localStorage.removeItem("sga_p");}catch{}
   try{const li=localStorage.getItem("sga_inds");if(li){const p=JSON.parse(li);if(p&&p.length)S.inds=p;}}catch{}
   try{const ll=localStorage.getItem("sga_locked");if(ll)S.lockedPeriods=JSON.parse(ll);}catch{}
-  try{const lar=localStorage.getItem("sga_archives");if(lar)S.archives=JSON.parse(lar)||[];}catch{}
+  try{localStorage.removeItem("sga_archives");}catch{} // архивыг зөвхөн «Архив» хэсгийг нээхэд серверээс татна
   try{const la=localStorage.getItem("sga_aplans");if(la)S.activePlans=JSON.parse(la);}catch{}
   try{const lpa=localStorage.getItem("sga_planActivatedAt");if(lpa)S.planActivatedAt=JSON.parse(lpa)||{};}catch{}
   try{const lpl=localStorage.getItem("sga_plans");if(lpl){const p=JSON.parse(lpl);if(p&&p.length)S.plans=p;}}catch{}
@@ -873,6 +960,7 @@ async function bootLoad(who){
   const full=!who||!!who.adm,ex=!!(who&&who.exec),own=full?"":"/"+who.code;
   if(!(fbDB&&window._get))return false;
   try{await window._get(window._r(fbDB,"config/plans"));}catch(e){return false;}
+  try{const ya=await window._get(window._r(fbDB,"config/yearArchives"));yrMarks(ya&&ya.exists&&ya.exists()?ya.val():{});}catch{}
     try{
       const si=await window._get(window._r(fbDB,"config/indicators"));
       if(si&&si.exists&&si.exists()){const v=si.val();if(v&&v.length){
@@ -897,7 +985,7 @@ async function bootLoad(who){
       if(!(stg&&stg.exists&&stg.exists()&&stg.val()))stg=await window._get(window._r(fbDB,"telegramLinks"));
       if(stg&&stg.exists&&stg.exists()&&stg.val()){S.telegramLinks=stg.val();try{localStorage.setItem("sga_telegram",JSON.stringify(S.telegramLinks));}catch{}}
       const spd=await window._get(window._r(fbDB,"config/planDeadlines"));
-      if(spd&&spd.exists&&spd.exists()&&spd.val()){S.planDeadlines=spd.val();try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}}
+      {S.planDeadlines=(spd&&spd.exists&&spd.exists()&&spd.val())||{};try{localStorage.setItem("sga_planDeadlines",JSON.stringify(S.planDeadlines));}catch{}}
       try{const spo=await window._get(window._r(fbDB,"config/planDeadlinesOff"));S.planDeadlinesOff=(spo&&spo.exists&&spo.exists()&&spo.val())||{};try{localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}}catch{}
       try{const ssv=await window._get(window._r(fbDB,"config/surveyV2"));S.sv2=(ssv&&ssv.exists&&ssv.exists()&&ssv.val())||null;try{localStorage.setItem("sga_sv2",JSON.stringify(S.sv2));}catch{}}catch{}
       const skp=await window._get(window._r(fbDB,"config/kpi"));
@@ -906,8 +994,6 @@ async function bootLoad(who){
     try{
       const sl=await window._get(window._r(fbDB,"locked"));
       if(sl&&sl.exists&&sl.exists()){S.lockedPeriods=sl.val()||[];try{localStorage.setItem("sga_locked",JSON.stringify(S.lockedPeriods));}catch{}}
-      const sa=full?await window._get(window._r(fbDB,"archives")):null; // архивыг зөвхөн админ ашиглана (хамгийн том хэсгийн нэг)
-      if(sa&&sa.exists&&sa.exists()){const av=sa.val();S.archives=av?Object.values(av):[];try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}}
       // Шинэ: survey/active/{id} — олон судалгаа
       const sact=ex?null:await window._get(window._r(fbDB,"survey/active"));
       if(sact&&sact.exists&&sact.exists()&&sact.val()){
@@ -948,12 +1034,10 @@ async function bootLoad(who){
     }catch{}
     try{
       const sa=await window._get(window._r(fbDB,"activePlans"));
-      if(sa&&sa.exists&&sa.exists()){
-        const av=sa.val();
-        if(av&&Array.isArray(av)&&av.length){
-          S.activePlans=av;
-          try{localStorage.setItem("sga_aplans",JSON.stringify(S.activePlans));}catch{}
-        }
+      {
+        const av=sa&&sa.exists&&sa.exists()?sa.val():[];
+        S.activePlans=Array.isArray(av)?av:[]; // идэвхтэй төлөвлөгөө байхгүй бол төхөөрөмжид үлдсэн хуучин жагсаалтыг ч арилгана
+        try{localStorage.setItem("sga_aplans",JSON.stringify(S.activePlans));}catch{}
       }
       const spa=await window._get(window._r(fbDB,"planActivatedAt"));
       if(spa&&spa.exists&&spa.exists()&&spa.val()){S.planActivatedAt=spa.val();try{localStorage.setItem("sga_planActivatedAt",JSON.stringify(S.planActivatedAt));}catch{}}
@@ -969,21 +1053,17 @@ async function surveyTick(){if(!S.user||S.user.isAdmin||isExec()||document.hidde
 setInterval(surveyTick,120000);
 function loadConfig(){return Promise.resolve();}
 
-async function loadAllData(){
-  // 1. Firebase-аас мэдээ уншина (үндсэн)
+async function loadAllData(manual){
+  let fbRead=false;
+  // 1. Firebase-аас мэдээ уншина (үндсэн). Серверийн бичлэг үргэлж давуу; зөвхөн энэ төхөөрөмжид байгаа бичлэг нэмэгдэж үлдэнэ
   if(fbDB&&window._get){
     try{
-      const fd=await window._get(window._r(fbDB,"data"));
-      if(fd&&fd.exists&&fd.exists()){
-        const fbVals=fd.val();
-        if(fbVals&&typeof fbVals==="object"){
-          Object.values(fbVals).forEach(e=>{
-            if(!e||!e.unit)return;
-            const i=S.data.findIndex(x=>x.unit===e.unit&&x.period===e.period&&x.freq===e.freq);
-            if(i>=0){if(!S.data[i].date||e.date>S.data[i].date)S.data[i]=e;}else S.data.push(e);
-          });
-          try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
-        }
+      const fd=await window._get(window._r(fbDB,"data"));fbRead=true;
+      const srv=Object.values((fd&&fd.exists&&fd.exists()&&fd.val())||{}).filter(e=>e&&e.unit);
+      if(srv.length){
+        const k=e=>e.unit+"|"+e.freq+"|"+e.period,ks=new Set(srv.map(k));
+        S.data=srv.concat(S.data.filter(e=>!ks.has(k(e))));
+        try{saveDataLocal();}catch{}
       }
     }catch(e){console.error("[SGA loadAllData] Firebase read fail:",e);}
   }
@@ -994,19 +1074,20 @@ async function loadAllData(){
     const every=S.user.isAdmin?10:4;
     if(window._distTick===1||window._distTick%every===0){try{await syncDist();}catch(e){console.error("[SGA loadAllData] dist sync fail:",e);}}
   }
-  // 2. GAS-аас нөөцлөн уншина
-  try{
+  // 2. Хуучин Google хүснэгтээс зөвхөн Firebase уншигдаагүй үед нөөцлөн уншина
+  if(!fbRead){try{
     const r=await api("getAllData");
     if(r&&r.data&&r.data.length){
       r.data.forEach(e=>{
+        if((S.yrArch||{})[yrOf(e.period)])return;
         const i=S.data.findIndex(x=>x.unit===e.unit&&x.period===e.period&&x.freq===e.freq);
         if(i>=0){if(!S.data[i].date||e.date>S.data[i].date)S.data[i]=e;}else S.data.push(e);
       });
-      try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
-      toast("☁️ "+S.data.length+" мэдээ ачаалагдлаа","ts");
-      if(S.tab==="summary")lSum();
+      try{saveDataLocal();}catch{}
     }
-  }catch{}
+  }catch{}}
+  if(S.tab==="summary")lSum();
+  if(manual)toast(fbRead?"Мэдээ шинэчлэгдлээ":"Сервертэй холбогдож чадсангүй","t"+(fbRead?"s":"e"));
 }
 
 async function doLogin(){
@@ -1574,7 +1655,7 @@ function checkAllSent(){
   return false;
 }
 
-function manualRefresh(){window._distTick=0;loadAllData();}
+function manualRefresh(){window._distTick=0;loadAllData(true);}
 
 // Тухайн төлөвлөгөөнд идэвхтэй хаалт байгаа эсэхийг олно (нэг freq доторх өөр өөр төлөвлөгөөнүүд тус тусдаа хаагдаж болно)
 function getPlanLock(plan){
@@ -1622,7 +1703,6 @@ async function doArchiveSnapshot(freq,period,plan,name,aggregateAll,silent){
   const entry=cleanForDB({type:"data",name,freq,freqLabel,plan,period,date:new Date().toLocaleString("mn-MN"),author:S.user?.name||"admin",inds:indSnap,data:dataSnap});
   const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
   S.archives.push(entry);
-  try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);if(!silent)toast("❌ «"+plan+"» архив серверт хадгалагдсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return false;}}
   return true;
 }
@@ -1761,7 +1841,7 @@ function mergeOwn(arr){
     if(i<0){S.data.push(e);ch=true;}
     else{const l=S.data[i];const m=Object.assign({},l,{values:Object.assign({},l.values||{},e.values||{}),plans:Array.from(new Set([...(l.plans||[]),...(e.plans||[])]))});if(JSON.stringify(m)!==JSON.stringify(l)){S.data[i]=m;ch=true;}}
   });
-  if(ch){try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}}
+  if(ch){try{saveDataLocal();}catch{}}
   S._ownMerged=true;return ch;
 }
 function perStarts(v){return v.map(([freq,p,period])=>({unit:"*",freq,period,plans:[p],values:{x:1}}));}
@@ -1835,8 +1915,8 @@ function parseWeeklyReport(t){
   const r={cats:[],weekly:[],found:{},asOf:"",range:"",totPct:"",totMoney:""};
   const D="(\\d[\\d,]*)";
   // 5 төрөл: «… нийт … N гүйцэтгэх баримт бичгийг биелүүлэхээс … M … бодитой биелүүлж … бодит биелэлт X хувь, мөнгөн дүн Y хувь»
-  ["Иргэний хэргийн","Эрүүгийн хэргийн","Захиргааны шийдвэр","Зөрчлийн шийдвэр","Бусад хэргийн"].forEach((p,i)=>{
-    const m=new RegExp(p+"[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг биелүүлэхээс[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг бодитой биелүүлж[^\\n]*?бодит биелэлт ([\\d.,]+) хув[^,]*,? мөнгөн дүн ([\\d.,]+) хув").exec(t);
+  ["Иргэний хэргийн","Захиргааны шийдвэр","Эрүүгийн хэргийн","Зөрчлийн шийдвэр","Бусад хэргийн"].forEach((p,i)=>{
+    const m=new RegExp(p+"[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг биелүүлэхээс[^\\n]*?"+D+" гүйцэтгэх баримт бичгийг бодитой биелүүлж[^\\n]*?[Бб]одит биелэлт ([\\d.,]+) хув[^,]*,? мөнгөн дүн ([\\d.,]+) хув").exec(t);
     r.cats[i]=m?{all:wkNum(m[1]),done:wkNum(m[2]),pct:wkPct(m[3]),money:wkPct(m[4])}:null;
   });
   // Хүүхдийн тэтгэлэг: «биелүүлбэл зохих N гүйцэтгэх хуудасны … биелүүлэхээс M гүйцэтгэх хуудасны … Бодит биелэлт X хувь, мөнгөн дүн Y хувь»
@@ -1847,7 +1927,7 @@ function parseWeeklyReport(t){
     /Тухайн 7 хоногт[^\n]*?(\d+) нэхэмжлэлд ШШГБ-ыг шүүхэд хариуцагчаар/,
     /хяналтад байгаа нэхэмжлэл[\s\S]{0,500}?нийт (\d+) нэхэмжлэл байна/,
     /төлбөр төлөгчөөс(?: 7 хоногт)? (\d+) төлбөр төлөгчийн оршин суух хаягийг олж тогтоосон/,
-    /Өссөн дүнгээр[\s\S]{0,2500}?(\d+) төлбөр төлөгчийг 7-30 хоногийн баривчлах/,
+    /Өссөн дүнгээр[\s\S]{0,2500}?(\d+) төлбөр төлөгч(?:ийг|ид) 7-30 хоногийн (?:хугацаагаар )?баривчлах/,
     /Шүүхээс (\d[\d,]*) гүйцэтгэх баримт бичиг шинээр нэмэгдсэн/
   ];
   r.weekly=W.map(re=>{const m=re.exec(t);return m?wkNum(m[1]):"";});
@@ -1913,7 +1993,7 @@ function tHome(c){
   const dl=(()=>{let d=25;try{const v=Object.values(S.planDeadlines||{}).map(x=>x&&x.day).filter(Boolean);if(v.length)d=Math.min.apply(null,v);}catch{}const t=new Date(now.getFullYear(),now.getMonth(),d);if(t<new Date(now.getFullYear(),now.getMonth(),now.getDate()))t.setMonth(t.getMonth()+1);return Math.round((t-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);})();
   const uname=isA?"Админ":(S.user.name||"").split("—").pop().trim();
   wrap.insertAdjacentHTML("beforeend","<div class='hm-top rise d1'><div><small>"+now.getFullYear()+" оны "+MN[now.getMonth()]+" дүгээр сарын "+now.getDate()+", "+WD[now.getDay()]+"</small><h1>Амрыг эрье, "+esc(uname)+"</h1></div>"
-    +"<div style='display:flex;gap:10px;flex-wrap:wrap;align-items:center'><span class='chipw'>⏱ Сарын мэдээ илгээхэд <b>"+(dl===0?"өнөөдөр":dl+" хоног")+"</b>"+(dl===0?" эцсийн өдөр":" үлдлээ")+"</span>"
+    +"<div style='display:flex;gap:10px;flex-wrap:wrap;align-items:center'>"+(!(S.activePlans||[]).length?"":"<span class='chipw'>⏱ Сарын мэдээ илгээхэд <b>"+(dl===0?"өнөөдөр":dl+" хоног")+"</b>"+(dl===0?" эцсийн өдөр":" үлдлээ")+"</span>")
     +(isA?"":"<button class='btn bp' id='h_go'>Мэдээ оруулах</button>")+"</div></div>");
   if(!isA&&!isExec()&&typeof aDeadlineBanner==="function"){const db=mk("div");wrap.appendChild(db);aDeadlineBanner(db,S.user.code);}
   const go=wrap.querySelector("#h_go");if(go)go.onclick=()=>renderTab("data");
@@ -2379,7 +2459,7 @@ async function saveDistrict(plan,period,did,pInds){
   S.dist[key]=rec;
   let fbOk=false;
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/dist/"+code+"/"+key),rec);fbOk=true;}catch(e){console.error("[SGA saveDistrict] Firebase FAIL:",e);}}
-  try{localStorage.setItem("sga_dist",JSON.stringify(S.dist));}catch{}
+  try{saveDistLocal();}catch{}
   // Шинээр бөглөсөн бол дараагийн бөглөөгүй тойрог руу автоматаар шилжинэ
   if(!wasFilled&&distFilled(rec,pInds)){
     const ds=unitDists(code);const nxt=ds.find(d=>d!==did&&!distFilled(S.dist[distKey(code,freq,period,d)],pInds));
@@ -2522,7 +2602,7 @@ async function obFlush(manual){
       obSave(obLoad().filter(x=>!(x.t===it.t&&x.k===it.k)));sent++;
     }
   }finally{_obBusy=false;}
-  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  try{saveDataLocal();}catch{}
   if(sent)toast("✅ Хүлээгдэж байсан "+sent+" мэдээ Ерөнхий газарт хүрлээ","ts");
   else if(manual)toast("⚠️ Одоохондоо илгээж чадсангүй. Интернэт орж ирэхэд автоматаар илгээнэ.","te");
   obBadge();
@@ -2565,7 +2645,7 @@ async function commitUnitPlan(plan,period,vals,hasAny){
   if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
   const ok=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});if(!ok)fbFailMsg();
   try{api("saveData",{data:JSON.stringify(entry)});}catch{}
-  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  try{saveDataLocal();}catch{}
   return ok;
 }
 
@@ -2589,7 +2669,7 @@ async function subDataForPlan(plan,period){
   if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
   const fbOk=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});
   try{api("saveData",{data:JSON.stringify(entry)});}catch{}
-  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  try{saveDataLocal();}catch{}
   if(!fbOk)fbFailMsg();else if(!checkAllSent()){toast("✅ «"+plan+"» мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
   const keepUnsent={};document.querySelectorAll("[id^='v_']").forEach(el=>{if(!Object.prototype.hasOwnProperty.call(vals,el.id.slice(2))&&el.value)keepUnsent[el.id]=el.value;});
   renderTab("data");
@@ -2629,7 +2709,7 @@ async function subData(){
     if(!(await fbSaveEntry(entry,[...byPeriodPlans[period]],{vals:byPeriod[period],add:[...byPeriodPlans[period]],drop:null})))fbOkAll=false;
     api("saveData",{data:JSON.stringify(entry)});
   }
-  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  try{saveDataLocal();}catch{}
   if(!fbOkAll)fbFailMsg();else if(!checkAllSent()){toast("✅ Мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
   renderTab("data");
 }
@@ -2677,6 +2757,8 @@ function tMyData(c){
       box.innerHTML=h+"</div>";svc.appendChild(box);
     });
   }
+  Object.keys(S.yrArch||{}).filter(y=>!_yrLoaded[y]).forEach(y=>{
+    const yc=mk("div","card"),b=mk("button","btn bx");b.textContent=y+" оны мэдээг архиваас нээх";b.onclick=async()=>{b.disabled=true;b.textContent="Ачаалж байна…";await yrOpen(+y);renderTab("mydata");};yc.appendChild(b);c.appendChild(yc);});
   const mine=S.data.filter(d=>d.unit===S.user.code).sort((a,b)=>b.date>a.date?1:-1);
   const card=mk("div","card");card.innerHTML="<h2>📂 Миний мэдээ</h2><p style='font-size:13px;color:#5C6577;margin:-4px 0 12px'>Төлөвлөгөөн дээр дарахад илгээсэн мэдээ огноогоороо гарна.</p>";
   if(!mine.length){card.innerHTML+="<div class='empty'>Мэдээ байхгүй</div>";}
@@ -3094,7 +3176,7 @@ async function revokePlanForUnit(ucode,uname,plan,entries){
     }
     try{api("saveData",{data:JSON.stringify(entry)});}catch{}
   }
-  try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+  try{saveDataLocal();}catch{}
   toast("✅ "+uname+" — '"+plan+"' Илгээгээгүй болгож тэмдэглэлээ","ts");
   lSum();
 }
@@ -3602,7 +3684,6 @@ async function archivePeriod(freq,period,freqLabel,customName){
   const entry=cleanForDB({type:'data',name,freq,freqLabel,period,date:new Date().toLocaleString('mn-MN'),author:S.user?.name||'admin',inds:indSnap,data:dataSnap});
   const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
   S.archives.push(entry);
-  try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);}}
   toast("📁 '"+name+"' архивлагдлаа","ts");
 }
@@ -4656,6 +4737,13 @@ function buildLockCard(c){
   c.appendChild(lockCard);
 }
 function tArchive(c){
+  if(!S._archOk){
+    c.innerHTML="<div class='card'><div class='empty'>Архивыг ачаалж байна…</div></div>";
+    window._get(window._r(fbDB,"archives")).then(s=>{S.archives=Object.values((s&&s.exists&&s.exists()&&s.val())||{});S._archOk=true;if(S.tab==="archive")renderTab("archive");})
+      .catch(e=>{if(S.tab==="archive")c.innerHTML="<div class='card'><div class='empty'>Архивыг ачаалж чадсангүй. Интернэтээ шалгаад дахин нээнэ үү.</div></div>";});
+    return;
+  }
+  yrCard(c);
   repairMissingArchives();
   buildLockCard(c);
   // ===== ОДООГИЙН ХААЛТТАЙ ТӨЛӨВЛӨГӨӨНҮҮД (Нэгдсэн дүн-ээс шилжсэн) =====
@@ -5342,7 +5430,7 @@ function buildCfg(c){
       try{api("saveData",{data:JSON.stringify(entry)});}catch{}
       fixed++;
     }
-    try{localStorage.setItem("sga_data",JSON.stringify(S.data));}catch{}
+    try{saveDataLocal();}catch{}
     bMig.disabled=false;bMig.textContent="🔧 Хуучин мэдээг шалгаж нөхөх";
     toast("✅ "+fixed+" мэдээ нөхөгдлөө"+(skipped?" ("+skipped+" алгассан — ямар ч төлөвлөгөөнд тохирсонгүй)":""),"ts");
     buildCfg(c);
@@ -6546,6 +6634,7 @@ async function aAudit(w){
   sel.onchange=()=>{S._auU=sel.value;re();};const xb=mk("button","btn bx");xb.textContent="⬇ Excel";ctl.appendChild(sel);ctl.appendChild(xb);card.appendChild(ctl);
   const body=mk("div");card.appendChild(body);body.innerHTML="<div class='dz'>⏳ Firebase-ээс уншиж байна...</div>";
   let all={},RC={};try{[all,RC]=await Promise.all([dbGet("data").then(x=>x||{}),dbGet("dreg/"+S._auU+"/sent").then(x=>x||{})]);}catch(e){body.innerHTML="<div class='dalert r'>Уншиж чадсангүй: "+esc(e&&e.message||e)+"</div>";return;}
+  if((S.yrArch||{})[viewYear()]){try{all=Object.assign({},(await dbGet("config/yearArchive/"+viewYear()+"/data"))||{},all);}catch{}}
   const L=Object.entries(all).filter(([,e])=>e&&e.unit===S._auU&&yrOf(e.period)===viewYear()).map(([k,e])=>Object.assign({_k:k},e));
   const FN={week:"7 хоног",month:"Сар",quarter:"Улирал",year:"Жил"};
   const pd=s=>{const m=/(\d{4})\.(\d{2})\.(\d{2})/.exec(s||"");return m?m[1]+m[2]+m[3]:(s||"");};
