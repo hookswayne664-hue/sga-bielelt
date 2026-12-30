@@ -161,7 +161,7 @@ table{width:100%;border-collapse:collapse}
 th{background:#F1EEE7;padding:9px 10px;text-align:left;font-size:11.5px;font-weight:700;color:#465066;border-bottom:1px solid var(--bd);white-space:nowrap}
 td{padding:9px 10px;border-bottom:1px solid #ECE8DF;font-size:13px;vertical-align:middle}
 tr:hover td{background:#FAF8F4}
-.badge{display:inline-block;padding:3px 9px;border-radius:4px;font-size:11.5px;font-weight:700}
+.badge{display:inline-block;padding:3px 9px;border-radius:4px;font-size:11.5px;font-weight:700}.boff{background:#ECEEF1;color:#4A5361}
 .bok{background:#E7EFE9;color:var(--gr)}.bfail{background:#F3E3E5;color:var(--rd)}.bwarn{background:#F7F1E2;color:#6B5114}
 .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .sc{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:14px 18px;flex:1;min-width:110px;box-shadow:var(--sh)}
@@ -820,10 +820,11 @@ async function yrCollect(y){
   return{data,dist,srv,extra,n:Object.keys(data).length,dn:Object.keys(dist).length};
 }
 async function yrArchive(y,say){
+  if(SGA_TEST){testBlock();say("Энэ бол туршилтын хуудас тул архивлагдахгүй. Юу ч өөрчлөгдөөгүй, хүлээх шаардлагагүй. Жинхэнэ сайтад энэ товч ажиллана.");return false;}
+  say("Мэдээг тоолж байна…");
   const c=await yrCollect(y);
   if(!c.n&&!c.dn){say("Архивлах мэдээ алга.");return false;}
-  if(!confirm(y+" оны "+c.n+" мэдээ, "+c.dn+" тойргийн бичлэгийг архивт шилжүүлэх үү?\n\nУстгахгүй, архиваас нээж үзнэ. Төлөвлөгөөнүүд идэвхгүй болж, Телеграм сануулга унтарна. Телеграм мэдэгдэл явахгүй."))return false;
-  if(SGA_TEST){testBlock();say("Туршилт: "+c.n+" мэдээ, "+c.dn+" тойргийн бичлэг шилжих байсан. Юу ч өөрчлөөгүй.");return false;}
+  if(!confirm(y+" оны "+c.n+" мэдээ, "+c.dn+" тойргийн бичлэгийг архивт шилжүүлэх үү?\n\nУстгахгүй, архиваас нээж үзнэ. Төлөвлөгөөнүүд идэвхгүй болж, Телеграм сануулга унтарна. Телеграм мэдэгдэл явахгүй.\n\nДуустал энэ хуудсыг бүү хаагаарай.")){say("Болилоо. Юу ч өөрчлөөгүй.");return false;}
   const p="config/yearArchive/"+y,up={};
   Object.entries(c.data).forEach(([k,e])=>up["data/"+k]=e);Object.entries(c.dist).forEach(([k,e])=>up["dist/"+k]=e);
   say("1/3. Архивт хуулж байна…");await window._upd(window._r(fbDB,p),up);
@@ -857,9 +858,11 @@ function yrCard(c){
     const n=S.data.filter(e=>e&&!_yrObjs.has(e)&&yrOf(e.period)===y).length;
     const card=mk("div","card");card.innerHTML="<h2>"+y+" оныг архивлах</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>Идэвхтэй жагсаалтад "+n+" мэдээ байна. Бүгдийг архивт хуулж, нэг бүрчлэн тулгасны дараа л жагсаалтаас хасна.</p>";
     const b=mk("button","btn bp");b.textContent=y+" оны бүх мэдээг архивлах";const st=mk("div");st.style.cssText="font-size:13px;margin-top:10px;font-weight:600";st.setAttribute("role","status");
-    b.onclick=async()=>{b.disabled=true;let ok=false,last="";const say=t=>{last=t;st.textContent=t;};
+    b.onclick=async()=>{b.disabled=true;let ok=false,last="";const t0=Date.now();
+      const paint=()=>{const n=Math.round((Date.now()-t0)/1000);st.textContent=last+(/…$/.test(last)&&n>1?" ("+n+" секунд)":"")+(/…$/.test(last)&&n>90?" Удааширч байна, интернэт холболтоо шалгана уу.":"");};
+      const say=t=>{last=t;paint();},tick=setInterval(paint,1000);
       try{ok=await yrArchive(y,say);}catch(e){console.error("[SGA] year archive",e);say("Амжилтгүй боллоо. Дахин оролдоно уу.");}
-      b.disabled=false;if(ok){renderTab("archive");const n2=mk("div","card");n2.style.fontWeight="600";n2.textContent=last;const mc=document.getElementById("MC");mc.insertBefore(n2,mc.firstChild);}};
+      clearInterval(tick);b.disabled=false;if(ok){renderTab("archive");const n2=mk("div","card");n2.style.fontWeight="600";n2.textContent=last;const mc=document.getElementById("MC");mc.insertBefore(n2,mc.firstChild);}};
     card.appendChild(b);card.appendChild(st);c.appendChild(card);
   });
 }
@@ -5251,8 +5254,8 @@ function buildCfg(c){
     const bTg=mk("button","btn bx");bTg.style.cssText="white-space:nowrap";bTg.textContent="🎯 "+targetLabel(planTarget(p));bTg.title="Хамрах нэгжүүд";
     bTg.onclick=(function(plan){return function(){pickUnits("«"+plan+"» — хамрах нэгжүүд",planTarget(plan),async arr=>{S.planTargets=S.planTargets||{};if(arr)S.planTargets[plan]=arr;else delete S.planTargets[plan];try{await savePlanTargets();toast("✅ «"+plan+"» — "+targetLabel(arr),"ts");}catch{toast("❌ Хадгалж чадсангүй","te");}buildCfg(document.getElementById("MC"));});};})(p);
     row.appendChild(bTg);
-    const badge=mk("span","badge "+(S.activePlans.includes(p)?"bok":""));
-    badge.textContent=S.activePlans.includes(p)?"✅ Идэвхтэй":"";
+    const badge=mk("span","badge "+(S.activePlans.includes(p)?"bok":"boff"));
+    badge.textContent=S.activePlans.includes(p)?"✅ Идэвхтэй":"Идэвхгүй";
     badge.style.minWidth="80px";row.appendChild(badge);
     const bRen=mk("button","btn bi");bRen.textContent="✏️";bRen.title="Нэр, анхааруулга, үндэслэл (эх хувь) засах";
     bRen.onclick=(function(oldName,idx){return function(){

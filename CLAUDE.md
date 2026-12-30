@@ -33,6 +33,9 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - «Албаны үзүүлэлт оруулах» can read the weekly ШГА танилцуулга .docx (`parseWeeklyReport`, regexes on fixed sentences;
   reports live in D:\АЖИЛ\2026 АЖИЛ\04. Төлөвлөгөө, тайлан\7. 7 хоногийн төлөвлөгөө, тайлан\Саруултуяа\7 хоног).
   Verified on all reports 2026.10.02–11.27. If the owner says a field turned red, update that regex and re-test on those files.
+- Year archive: finished years live in `config/yearArchive/<year>` (marker `config/yearArchives/<year>`), moved by `yrArchive()` (admin, «Архив»)
+  after copy + read-back + compare. They load only when opened (`yrOpen`); never load them at boot. The older `archives` snapshots are incomplete:
+  never delete data because a snapshot exists.
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
 ## Test site (always use before changing the live site)
