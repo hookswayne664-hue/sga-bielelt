@@ -194,6 +194,7 @@ tr:hover td{background:#FAF8F4}
 .pi{width:88px;padding:5px 8px;background:#fff;border:1px solid #C9C2B3;border-radius:8px;color:var(--tx);font-size:12px}
 .ig{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .toast{position:fixed;bottom:20px;right:20px;padding:12px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:100000;opacity:0;transition:opacity .3s;pointer-events:none;background:#fff;border:1px solid var(--bd);color:var(--tx);box-shadow:0 12px 30px rgba(15,30,54,.15)}
+@media(max-width:600px){.toast{left:12px;right:12px}}
 .toast.show{opacity:1}.ts{background:#E7EFE9;border-color:#BFD2C6;color:var(--gr)}.te{background:#F9F1F1;border-color:#E3C5C9;color:var(--rd)}
 .empty{text-align:center;padding:32px;color:var(--tx2)}
 .modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(15,30,54,.45);z-index:9999;display:flex;align-items:center;justify-content:center}
@@ -730,7 +731,7 @@ function fV(v,t){if(v===undefined||v===null||v==="")return"";if(t==="money")retu
 function fmtInput(el){const r=(el.value+"").replace(/[^0-9]/g,"");el.value=r?parseInt(r).toLocaleString("en-US"):"";}
 function parseVal(v){return(v+"").replace(/,/g,"");}
 function mk(t,c){const e=document.createElement(t);if(c)e.className=c;return e;}
-function toast(m,c){try{if(c==="te")SND.play("err");}catch{}const t=document.getElementById("tst");t.textContent=m;t.className="toast show "+(c||"");clearTimeout(t._t);t._t=setTimeout(()=>{t.className="toast";},3000);}
+function toast(m,c,ms){try{if(c==="te")SND.play("err");}catch{}const t=document.getElementById("tst");t.textContent=m;t.className="toast show "+(c||"");clearTimeout(t._t);t._t=setTimeout(()=>{t.className="toast";},ms||3000);}
 // ===== ОН СОНГОХ =====
 // Дэлгэцийн дээд хэсэгт «📅 Он» сонголт. Анхдагч нь тухайн он (1-р сарын 1-нд автоматаар шинэ он руу шилжинэ).
 // Архив, Жилийн бүртгэл, Нэгдсэн дүн, Биелэлт ирүүлэлт, нэгжийн «Манай нэгж … онд» хэсэг сонгосон оноор харагдана.
@@ -1042,14 +1043,17 @@ async function planSync(){
   const h0=S._indsH;await bootLoad({code:S.user.code,exec:isExec()});
   if(q&&q!==S._indsH&&h0===S._indsH)S._verOdd=q; // тэмдэглэгээ агуулгатайгаа зөрсөн ч мэдээ илгээхийг саатуулахгүй
   return true;}
-function dataRedraw(){const k={};document.querySelectorAll("[id^='v_'],#d_stat,#d_note").forEach(el=>{if(el.value)k[el.id]=el.value;});
-  renderTab("data");Object.entries(k).forEach(([id,v])=>{const el=document.getElementById(id);if(el&&!el.disabled&&id!=="d_stat")el.value=v;});
-  const st=k.d_stat;if(st)document.querySelectorAll("input[name=d_has],input[name=d_reason]").forEach(r=>{if(!r.disabled&&(r.name==="d_has"?r.value===(st==="has"?"has":"none"):st==="none:"+r.value)){r.checked=true;if(r.onchange)r.onchange();}});}
+// Маягтыг дахин зурахад бичсэн, хараахан илгээгээгүй тоог хэвээр үлдээнэ. back: маягтад буцааж тавих утга {id:утга}; skip(id,утга): хэвээр үлдээхгүй талбар
+function dataRedraw(back,skip){const k=Object.assign({},back),fc=(document.activeElement||{}).id||"";
+  document.querySelectorAll("[id^='v_'],#d_stat,#d_note").forEach(el=>{if(el.value!==(el.dataset.o||"")&&!(skip&&skip(el.id.slice(2),el.value)))k[el.id]=el.value;});
+  renderTab("data");Object.entries(k).forEach(([id,v])=>{const el=document.getElementById(id);if(el&&!el.disabled&&id!=="d_stat"){el.value=v;if(el.tagName==="INPUT"&&id!=="d_note")fmtInput(el);}});
+  const st=k.d_stat;if(st)document.querySelectorAll("input[name=d_has],input[name=d_reason]").forEach(r=>{if(!r.disabled&&(r.name==="d_has"?r.value===(st==="has"?"has":"none"):st==="none:"+r.value)){r.checked=true;if(r.onchange)r.onchange();}});
+  if(/^(v_|d_note)/.test(fc)){const el=document.getElementById(fc);if(el&&!el.disabled)el.focus({preventScroll:true});}} // бичиж байсан талбартаа үлдэнэ
 // Илгээх, хадгалахын өмнө: тухайн төлөвлөгөө өөрчлөгдсөн бол зогсоож, шинэ асуултыг харуулна. Интернэтгүй бол хуучин журмаар дараалалд орно.
 async function planFresh(pls){
   if(!S.user||S.user.isAdmin)return true;
-  const b=pls.map(planSig);let ch=false;try{ch=await planSync();}catch{return true;}
-  if(!ch)return true;
+  const b=pls.map(planSig);try{await planSync();}catch{}
+  if(!S.user)return true;
   const bad=pls.filter((p,i)=>planSig(p)!==b[i]);if(!bad.length)return true;
   dataRedraw();
   toast("⚠️ «"+bad.map(planLabel).join("», «")+"» "+(bad.every(p=>!(S.activePlans||[]).includes(p))?"идэвхгүй болсон тул мэдээ илгээгдсэнгүй.":"төлөвлөгөөний асуулт өөрчлөгдсөн. Шинэчилсэн асуултаа шалгаад дахин илгээнэ үү."),"te");
@@ -1149,7 +1153,7 @@ async function surveyTick(){if(!S.user||S.user.isAdmin||isExec()||document.hidde
     if(sg===ids(S.activeSurveys))return;
     const s=await window._get(window._r(fbDB,"survey/active")),nv=(s.exists()&&s.val())||{};S.activeSurveys=nv;
     const R={};for(const id of Object.keys(nv)){const r=await window._get(window._r(fbDB,"survey/responses/"+id+"/"+S.user.code));R[id]=r.exists()?{[S.user.code]:r.val()}:{};}
-    S.surveyResps=R;if(S.tab==="data")renderTab("data");}catch{}}
+    S.surveyResps=R;if(S.tab==="data")dataRedraw();}catch{}}
 setInterval(surveyTick,120000);
 function loadConfig(){return Promise.resolve();}
 
@@ -2273,6 +2277,7 @@ function smartDefaultPeriod(freq){
   if(!S.user||S.user.isAdmin)return ps[0];
   const RECENT_N=freq==="week"?4:1; // week: сүүлийн ~4 хоног, month/quarter: зөвхөн идэвхтэй үе
   const recentPs=new Set(ps.slice(0,RECENT_N));
+  const w=obLoad().filter(x=>x.unit===S.user.code&&x.freq===freq&&recentPs.has(x.period)).pop();if(w)return w.period; // илгээгдээгүй хүлээгдэж байгаа мэдээ
   const myEntries=S.data.filter(d=>d.unit===S.user.code&&d.freq===freq&&recentPs.has(d.period));
   const toTs=(s)=>{const t=Date.parse(s);return isNaN(t)?0:t;};
   // Тухайн entry-ийн төлөвлөгөө(д) идэвхтэй хаалттай эсэх, мөн хамгийн сүүлд НЭЭГДСЭН (unlock хийсэн)
@@ -2361,7 +2366,7 @@ function tData(c){
         if(!confirm("Судалгааны хариултаа устгах уу?"))return;
         if(fbDB&&window._set){try{await window._set(window._r(fbDB,"survey/responses/"+sv.id+"/"+S.user.code),null);}catch{}}
         if(S.surveyResps[sv.id])delete S.surveyResps[sv.id][S.user.code];
-        toast("🗑️ Хариулт устгагдлаа","ts");renderTab("data");
+        toast("🗑️ Хариулт устгагдлаа","ts");dataRedraw();
       };
       svBanner.appendChild(bDel);
     }
@@ -2410,7 +2415,7 @@ function tData(c){
             sv.questions.forEach(q=>{const v=resp.values[q.id];if(q.type!=="file"&&v!==undefined)safeVals[q.id]={label:q.text||q.id,value:v};});
             api("saveSurveyResponse",{surveyId:sv.id,surveyTitle:sv.title||sv.id,unitCode:S.user.code,unitName:S.user.name,date:resp.date,values:safeVals});
           }catch{}
-          document.body.removeChild(overlay);toast("✅ Судалгаа илгээгдлээ","ts");renderTab("data");
+          document.body.removeChild(overlay);toast("✅ Судалгаа илгээгдлээ","ts");dataRedraw();
         };
         const bCan=mk("button","btn bx");bCan.textContent="Болих";bCan.onclick=()=>document.body.removeChild(overlay);
         br.appendChild(bOk);br.appendChild(bCan);box.appendChild(br);
@@ -2447,14 +2452,14 @@ function tData(c){
   const groups={};filteredInds.forEach(i=>{const pl=(i.plans&&i.plans[0])||"Бусад";if(!groups[pl])groups[pl]=[];groups[pl].push(i);});
   const entryCache={};
   function getEntryFor(period){
-    if(!entryCache[period])entryCache[period]=S.data.find(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq)||{values:{}};
+    if(!entryCache[period])entryCache[period]=obView(dFreq,period);
     return entryCache[period];
   }
   function mkIndInput(i,entry,ig,locked,period){
     const fi=mk("div","fi");const lbl=mk("label");lbl.textContent=i.name;fi.appendChild(lbl);
     const val=(entry.values||{})[i.id]||"";
-    if(i.type==="text"){const ta=mk("textarea");ta.id="v_"+i.id;ta.value=val;ta.maxLength=1000;if(locked)ta.disabled=true;fi.appendChild(ta);}
-    else{const inp=mk("input");inp.type="text";inp.id="v_"+i.id;inp.style.textAlign="right";inp.placeholder="0";inp.value=val?fN(val):"";inp.oninput=()=>fmtInput(inp);if(locked)inp.disabled=true;fi.appendChild(inp);if(period&&!locked){inp.addEventListener("change",()=>numCheckField(i,inp,period));if(inp.value)setTimeout(()=>numCheckField(i,inp,period),300);}}
+    if(i.type==="text"){const ta=mk("textarea");ta.id="v_"+i.id;ta.value=ta.dataset.o=val;ta.maxLength=1000;if(locked)ta.disabled=true;fi.appendChild(ta);}
+    else{const inp=mk("input");inp.type="text";inp.id="v_"+i.id;inp.style.textAlign="right";inp.placeholder="0";inp.value=inp.dataset.o=val?fN(val):"";inp.oninput=()=>fmtInput(inp);if(locked)inp.disabled=true;fi.appendChild(inp);if(period&&!locked){inp.addEventListener("change",()=>numCheckField(i,inp,period));if(inp.value)setTimeout(()=>numCheckField(i,inp,period),300);}}
     ig.appendChild(fi);
   }
   let allGroupsLocked=true;
@@ -2468,9 +2473,10 @@ function tData(c){
     // Зөвхөн pInds-ийн утга шалгадаг тул, нэг период дор хэд хэдэн төлөвлөгөө зэрэг байвч,
     // тус бүрийн статус тусад нь зөв харагдана (нэгийг илгээгээд нөгөөг нь илгээсэн мэт харагдахгүй).
     const grpHasVal=pInds.some(i=>entry.values&&entry.values[i.id]!==undefined&&entry.values[i.id]!==null&&entry.values[i.id]!=="");
-    const grpSent=grpHasVal&&(entry.plans===undefined||entry.plans.includes(pl));
+    const grpWait=!!entry.wait&&entry.wait.includes(pl),grpNow=grpWait&&entry.now.includes(pl); // хадгалсан, илгээгдээгүй; яг одоо илгээж байгаа
+    const grpSent=!grpWait&&grpHasVal&&(entry.plans===undefined||entry.plans.includes(pl));
     const lockBadge=grpLock?" <span style='color:var(--or);font-size:11px;font-weight:600'>🔒 "+grpLock.period+" хаалттай</span>":"";
-    const sentBadge=!grpLock?(grpSent?" <span class='badge bok' style='font-size:11px'>✅ Илгээгдсэн ("+grpPeriod+")</span>":" <span class='badge bfail' style='font-size:11px'>○ Илгээгдээгүй</span>"):"";
+    const sentBadge=!grpLock?(grpWait?" <span class='badge bwarn' style='font-size:11px'>⏳ "+(grpNow?"Илгээж байна":"Хадгалсан, илгээгдээгүй")+"</span>":grpSent?" <span class='badge bok' style='font-size:11px'>✅ Илгээгдсэн ("+grpPeriod+")</span>":" <span class='badge bfail' style='font-size:11px'>○ Илгээгдээгүй</span>"):"";
     const sub=mk("div","sub");const phint=S.planHints&&S.planHints[pl];sub.innerHTML="<h3>"+pl+lockBadge+sentBadge+"</h3>"+(phint?"<div style='font-size:11px;color:var(--tx2);margin:-4px 0 8px 0;padding:4px 8px;background:#F7F1E2;border-radius:4px'>ℹ️ "+phint+"</div>":"");
     const pdocBox=planDocBox(pl);if(pdocBox)sub.appendChild(pdocBox);
     const hasSubgroup=pInds.some(i=>i.subgroup&&String(i.subgroup).trim().length>0);
@@ -2498,8 +2504,8 @@ function tData(c){
     if(!isLocked){
       const gbr=mk("div","brow");gbr.style.marginTop="10px";gbr.style.marginBottom="4px";
       const gb=mk("button","btn "+(grpSent?"bs":"bp"));
-      gb.textContent=grpSent?"🔄 «"+pl+"» шинэчлэх":"✅ «"+pl+"» илгээх";
-      gb.onclick=(function(plan,period){return function(){subDataForPlan(plan,period);};})(pl,grpPeriod);
+      gb.textContent=grpNow?"⏳ Илгээж байна...":grpSent?"🔄 «"+pl+"» шинэчлэх":"✅ «"+pl+"» илгээх";gb.disabled=grpNow;
+      gb.onclick=()=>subBusy(gb,()=>subDataForPlan(pl,grpPeriod));
       gbr.appendChild(gb);sub.appendChild(gbr);
     }
     planCollapse(sub,pl,0,pInds.length);
@@ -2522,12 +2528,12 @@ function renderDistPanel(sub,pl,pInds,period,dm,locked,mkInp){
   distSel[code+"|"+pl]=cur;
   const agg=aggregateDist(code,freq,period,pInds);
   const info=mk("div");info.style.cssText="font-size:12px;margin-bottom:8px;padding:6px 10px;border-radius:4px;background:rgba(18,38,74,.08)";
-  const ents=S.data.find(d=>d.unit===code&&d.period===period&&d.freq===freq);
-  const unitSent=!!(ents&&(ents.plans||[]).includes(pl));
+  const ents=obView(freq,period),unitWait=!!ents.wait&&ents.wait.includes(pl);
+  const unitSent=!unitWait&&(ents.plans||[]).includes(pl);
   const stale=unitSent&&pInds.some(i=>String(ents.values&&ents.values[i.id]!==undefined?ents.values[i.id]:"")!==String(agg.values[i.id]));
   const missing=ds.filter(d=>!distFilled(recOf(d),pInds));
   const noExec=ds.map(d=>recOf(d)).filter(r=>r&&r.status&&r.status.k==="none");
-  info.innerHTML="📍 Тойрог бүрийг ямар ч дарааллаар, буцаж ирж бөглөж болно (тойрог бүрийг «Хадгалах»). Бүгдийг нь хадгалсны дараа доорх <b>«Нэгжийн мэдээг илгээх»</b> товчоор ахлах шийдвэр гүйцэтгэгч баталгаажуулж илгээнэ.<br>Хадгалсан: <b>"+agg.filled+"/"+agg.total+"</b> тойрог"+(missing.length&&missing.length<=12?" · Бөглөөгүй: "+missing.map(d=>"№"+d).join(", "):"")+"<br>Нэгжийн мэдээ: "+(unitSent?(stale?"<b style='color:var(--or)'>⚠️ Илгээсэн, гэхдээ дараа нь өөрчилсөн — дахин илгээнэ үү</b>":"<b style='color:var(--gr)'>✅ Илгээгдсэн</b>"):"<b>○ Илгээгдээгүй</b>")+(noExec.length?"<br>👤 Шийдвэр гүйцэтгэгчгүй тойрог: <b>"+noExec.length+"</b> ("+noExec.map(r=>"№"+r.did+" "+r.status.reason).join(", ")+")":"")+(dm.requireAll?"<br>🔒 Бүх "+agg.total+" тойргийг хадгалсны дараа л илгээх боломжтой.":"");
+  info.innerHTML="📍 Тойрог бүрийг ямар ч дарааллаар, буцаж ирж бөглөж болно (тойрог бүрийг «Хадгалах»). Бүгдийг нь хадгалсны дараа доорх <b>«Нэгжийн мэдээг илгээх»</b> товчоор ахлах шийдвэр гүйцэтгэгч баталгаажуулж илгээнэ.<br>Хадгалсан: <b>"+agg.filled+"/"+agg.total+"</b> тойрог"+(missing.length&&missing.length<=12?" · Бөглөөгүй: "+missing.map(d=>"№"+d).join(", "):"")+"<br>Нэгжийн мэдээ: "+(unitWait?"<b style='color:var(--or)'>⏳ Хадгалсан, илгээгдээгүй</b>":unitSent?(stale?"<b style='color:var(--or)'>⚠️ Илгээсэн, гэхдээ дараа нь өөрчилсөн — дахин илгээнэ үү</b>":"<b style='color:var(--gr)'>✅ Илгээгдсэн</b>"):"<b>○ Илгээгдээгүй</b>")+(noExec.length?"<br>👤 Шийдвэр гүйцэтгэгчгүй тойрог: <b>"+noExec.length+"</b> ("+noExec.map(r=>"№"+r.did+" "+r.status.reason).join(", ")+")":"")+(dm.requireAll?"<br>🔒 Бүх "+agg.total+" тойргийг хадгалсны дараа л илгээх боломжтой.":"");
   sub.appendChild(info);
   const chips=mk("div");chips.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px";
   ds.forEach(d=>{
@@ -2548,7 +2554,7 @@ function renderDistPanel(sub,pl,pInds,period,dm,locked,mkInp){
   const stLbl=mk("label");stLbl.style.cssText="display:block;font-size:12px;font-weight:600;margin-bottom:6px";stLbl.textContent="👤 Энэ тойрогт одоо ажиллаж буй шийдвэр гүйцэтгэгч байгаа юу?";stBox.appendChild(stLbl);
   const stSel=mk("input");stSel.type="hidden";stSel.id="d_stat";
   const curSt=rec.status&&rec.status.k?(rec.status.k==="has"?"has":"none:"+(rec.status.reason||"")):"";
-  stSel.value=curSt;stBox.appendChild(stSel);
+  stSel.value=stSel.dataset.o=curSt;stBox.appendChild(stSel);
   const mkRadio=(name,val,label,checked)=>{
     const lb=mk("label");lb.style.cssText="display:flex;align-items:center;gap:8px;padding:5px 4px;font-size:13px;cursor:"+(locked?"default":"pointer");
     const rd=mk("input");rd.type="radio";rd.name=name;rd.value=val;rd.checked=checked;rd.style.cssText="width:auto;margin:0";if(locked)rd.disabled=true;
@@ -2562,7 +2568,7 @@ function renderDistPanel(sub,pl,pInds,period,dm,locked,mkInp){
   const lr=mk("div");lr.style.cssText="font-size:11px;color:var(--tx2);margin-bottom:2px";lr.innerHTML="Шалтгаанаа сонгоно уу: <span style='color:var(--or)'>(Шалтгаантай ч өөр хүн орлож гүйцэтгэдэг тул доорх мэдээг заавал оруулна)</span>";reasons.appendChild(lr);
   DIST_REASONS.forEach(r=>{const x=mkRadio("d_reason",r,r,curSt==="none:"+r);x.rd.onchange=()=>{stSel.value="none:"+r;};reasons.appendChild(x.lb);});
   stBox.appendChild(reasons);
-  const stNote=mk("input");stNote.id="d_note";stNote.type="text";stNote.placeholder="Тайлбар (заавал биш, жишээ нь: ажлаас гарсан, томилогдоогүй...)";stNote.style.cssText="width:100%;margin:6px 0 0 0";stNote.value=(rec.status&&rec.status.note)||"";
+  const stNote=mk("input");stNote.id="d_note";stNote.type="text";stNote.placeholder="Тайлбар (заавал биш, жишээ нь: ажлаас гарсан, томилогдоогүй...)";stNote.style.cssText="width:100%;margin:6px 0 0 0";stNote.value=stNote.dataset.o=(rec.status&&rec.status.note)||"";
   if(locked)stNote.disabled=true;
   stBox.appendChild(stNote);
   const sync=()=>{const none=r2.rd.checked;reasons.style.display=none?"block":"none";stNote.style.display=none?"block":"none";};
@@ -2583,7 +2589,7 @@ function renderDistPanel(sub,pl,pInds,period,dm,locked,mkInp){
     const br=mk("div","brow");br.style.margin="10px 0 4px";
     const f=distFilled(recOf(cur),pInds);
     const b=mk("button","btn "+(f?"bs":"bp"));b.textContent=(f?"🔄 Тойрог №"+cur+" шинэчлэн хадгалах":"💾 Тойрог №"+cur+" хадгалах");
-    b.onclick=function(){saveDistrict(pl,period,cur,pInds);};
+    b.onclick=()=>subBusy(b,()=>saveDistrict(pl,period,cur,pInds),"⏳ Хадгалж байна...");
     br.appendChild(b);sub.appendChild(br);
     // Нэгжийн мэдээг баталгаажуулж илгээх (ахлах шийдвэр гүйцэтгэгч)
     const sb=mk("div","brow");sb.style.margin="14px 0 4px";sb.style.paddingTop="10px";sb.style.borderTop="1px dashed var(--br)";
@@ -2591,7 +2597,7 @@ function renderDistPanel(sub,pl,pInds,period,dm,locked,mkInp){
     const ub=mk("button","btn "+((unitSent&&!stale)?"bs":"bp"));
     ub.textContent=(unitSent?"🔄 Нэгжийн мэдээг шинэчлэн илгээх":"📤 Нэгжийн мэдээг илгээх")+" ("+agg.filled+"/"+agg.total+" тойрог)";
     if(blocked){ub.disabled=true;ub.style.opacity=".5";ub.title=dm.requireAll?"Бүх тойргийг хадгалсны дараа илгээнэ":"Ядаж нэг тойрог хадгална уу";}
-    ub.onclick=function(){submitUnitDist(pl,period,pInds,dm);};
+    ub.onclick=()=>subBusy(ub,()=>submitUnitDist(pl,period,pInds,dm));
     sb.appendChild(ub);sub.appendChild(sb);
   }
   // Нэгжийн автомат нийт дүн
@@ -2609,12 +2615,13 @@ function distDirty(code,freq,period,did,pInds){
   if(stEl){const sv=rec&&rec.status&&rec.status.k?(rec.status.k==="has"?"has":"none:"+(rec.status.reason||"")):"";if(stEl.value!==sv)return true;}
   return pInds.some(i=>{const el=document.getElementById("v_"+i.id);if(!el)return false;const nv=parseVal(el.value);const ov=rec&&hasVal((rec.values||{})[i.id])?String(parseVal(rec.values[i.id])):"";return nv!==ov;});
 }
+let _distN=0,_distD=false; // _distN: яг одоо хадгалж байгаа тойргийн тоо; _distD: серверт хүрээгүй үлдсэн тойрог байгаа эсэх
+function distBegin(){if(!_distN++)try{_distD=localStorage.getItem("sga_dist_dirty")==="1";}catch{_distD=false;}try{localStorage.setItem("sga_dist_dirty","1");saveDistLocal();return true;}catch{return false;}}
+function distEnd(ok){if(!ok)_distD=true;if(!--_distN&&!_distD)try{localStorage.removeItem("sga_dist_dirty");}catch{}}
 async function saveDistrict(plan,period,did,pInds){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
-  if(!(await planFresh([plan])))return;
-  const code=S.user.code,freq=dFreq;
-  const vals={};pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)vals[i.id]=parseVal(el.value);});
+  const code=S.user.code,freq=dFreq,per=dPer,dk=code+"|"+plan,vals=subVals(pInds);
   const stEl=document.getElementById("d_stat");
   const sv=stEl?stEl.value:"";
   if(!sv){toast("Эхлээд «Хүнтэй» эсвэл «Хүнгүй»-г сонгоно уу","te");return;}
@@ -2627,27 +2634,36 @@ async function saveDistrict(plan,period,did,pInds){
   const wasFilled=distFilled(prev,pInds);
   const rec={unit:code,freq,period,did,plan,status,values:Object.assign({},prev&&prev.values||{},vals),ts:Date.now(),date:new Date().toLocaleString("mn-MN")};
   S.dist[key]=rec;
-  let fbOk=false;
-  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/dist/"+code+"/"+key),rec);fbOk=true;}catch(e){console.error("[SGA saveDistrict] Firebase FAIL:",e);}}
-  try{saveDistLocal();}catch{}
+  const kept=distBegin(); // эхлээд энэ төхөөрөмжид хадгална, дараа нь серверт илгээнэ
+  let fbOk=false,stop=false;
+  try{
+    const on=await netOn();
+    if(on&&!(await planFresh([plan]))){stop=true;if(S.dist[key]===rec){if(prev)S.dist[key]=prev;else delete S.dist[key];}try{saveDistLocal();}catch{}}
+    else if(on&&fbDB&&window._set){try{await Promise.race([window._set(window._r(fbDB,"config/dist/"+code+"/"+key),rec),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),20000))]);fbOk=true;}catch(e){console.error("[SGA saveDistrict] Firebase FAIL:",e);}}
+  }finally{distEnd(fbOk||stop);}
+  if(!S.user||S.user.code!==code)return;
+  const here=dFreq===freq&&dPer===per&&distSel[dk]===did;let moved=false; // here: хадгалж байх зуур өөр тойрог, хугацаа руу шилжээгүй
+  if(stop){ // зогссон: бичсэн тоо, сонголтыг тухайн тойргийнх нь маягтад буцааж тавина
+    dFreq=freq;dPer=per;distSel[dk]=did;dataRedraw(Object.assign(subIds(vals),{d_stat:sv,d_note:status.note||""}),here?null:()=>true);return;}
   // Шинээр бөглөсөн бол дараагийн бөглөөгүй тойрог руу автоматаар шилжинэ
-  if(!wasFilled&&distFilled(rec,pInds)){
+  if(here&&!wasFilled&&distFilled(rec,pInds)){
     const ds=unitDists(code);const nxt=ds.find(d=>d!==did&&!distFilled(S.dist[distKey(code,freq,period,d)],pInds));
-    if(nxt!==undefined)distSel[code+"|"+plan]=nxt;
+    if(nxt!==undefined){distSel[dk]=nxt;moved=true;}
   }
   const agg=aggregateDist(code,freq,period,pInds);
-  if(!fbOk){try{localStorage.setItem("sga_dist_dirty","1");}catch{}toast("⚠️ Тойрог №"+did+" одоохондоо серверт хүрсэнгүй. Энэ төхөөрөмжид хадгалагдсан тул интернэт орж ирэхэд автоматаар илгээгдэнэ","te");}
+  if(!fbOk)toast(kept?"⚠️ Тойрог №"+did+" одоохондоо серверт хүрсэнгүй. Энэ төхөөрөмжид хадгалагдсан тул интернэт орж ирэхэд автоматаар илгээгдэнэ":"❌ Тойрог №"+did+" серверт хүрсэнгүй, энэ төхөөрөмжид ч хадгалагдсангүй. Хуудсаа хаалгүй дахин хадгална уу","te",7000);
   else toast("💾 Тойрог №"+did+" хадгалагдлаа ("+agg.filled+"/"+agg.total+"). Бүгдийг нь хадгалаад «Нэгжийн мэдээг илгээх» дарна уу","ts");
-  renderTab("data");
+  if(S.tab==="data")dataRedraw(null,here?(i,v)=>i==="stat"||i==="note"||(moved?i in vals:subSame(vals)(i,v)):null);
 }
 // Ахлах шийдвэр гүйцэтгэгч баталгаажуулж нэгжийн мэдээг илгээнэ
 async function submitUnitDist(plan,period,pInds,dm){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
+  const code=S.user.code,freq=dFreq,off="⚠️ Тойргийн мэдээг серверт хадгалж чадсангүй — интернэтээ шалгаад дахин оролдоно уу";
+  if(!(await netOn())){toast(off,"te");return;}
   if(!(await planFresh([plan])))return;
-  const code=S.user.code,freq=dFreq;
   // Илгээхийн өмнө серверийн мэдээгээр шинэчилж (өөр компьютер/хүн бөглөсөн тойргийг оруулж), өөрийн мэдээг нөхөж оруулна
-  try{const r=await syncDist();if(!r.ok){toast("⚠️ Тойргийн мэдээг серверт хадгалж чадсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return;}}catch(e){toast("⚠️ Серверээс тойргийн мэдээг уншиж чадсангүй — дахин оролдоно уу","te");return;}
+  try{const r=await syncDist();if(!r.ok){toast(off,"te");return;}}catch(e){toast("⚠️ Серверээс тойргийн мэдээг уншиж чадсангүй — дахин оролдоно уу","te");return;}
   const agg=aggregateDist(code,freq,period,pInds);
   if(agg.filled===0){toast("Ядаж нэг тойргийг хадгална уу","te");return;}
   if(!(await numConfirm(pInds,agg.values||{},period)))return;
@@ -2656,27 +2672,17 @@ async function submitUnitDist(plan,period,pInds,dm){
     const miss=unitDists(code).filter(d=>!distFilled(S.dist[distKey(code,freq,period,d)],pInds)).map(d=>"№"+d);
     if(!confirm("Зөвхөн "+agg.filled+"/"+agg.total+" тойрог хадгалагдсан байна.\nБөглөөгүй: "+miss.join(", ")+"\n\nЭдгээрээс өмнө нэгжийн мэдээг илгээх үү? (Дараа нь тойргоо бөглөөд дахин илгээж болно)"))return;
   } else if(!confirm("Бүх "+agg.total+" тойргийн мэдээг нэгтгэж нэгжийн мэдээг илгээх үү?"))return;
-  if(!(await commitUnitPlan(plan,period,agg.values,true))){renderTab("data");return;}
-  toast("✅ Нэгжийн мэдээ илгээгдлээ ("+agg.filled+"/"+agg.total+" тойрог)","ts");
-  renderTab("data");
+  if(!S.user||S.user.code!==code)return;
+  const r=await obSubmit(plan,period,agg.values,true);
+  if(!S.user||S.user.code!==code)return;
+  if(r)toast((SGA_TEST?"(Туршилт, санд бичээгүй) ":"✅ ")+"Нэгжийн мэдээ илгээгдлээ ("+agg.filled+"/"+agg.total+" тойрог)","ts");
+  if(S.tab==="data")dataRedraw();
 }
-// Нэгжийн entry-д нэг төлөвлөгөөний нэгтгэсэн утгыг бичнэ (subDataForPlan-тай ижил дүрэм)
-// Сервер дээрх тухайн нэгжийн entry-г уншиж, өөр төхөөрөмжөөс илгээсэн бусад төлөвлөгөөний утгыг дарж устгахгүйн тулд нэгтгэнэ.
 // Firebase руу бичээд буцааж уншиж баталгаажуулна — хүрээгүй бол false
-async function fbSaveEntry(entry,plans,delta){
-  // Туршилтын хувилбар: интернэтгүй үед дарааллыг харуулахын тулд зөвхөн энэ төхөөрөмжид хадгална (сан руу бичихгүй)
-  if(SGA_TEST&&!navigator.onLine){if(delta)obAdd(entry,delta);return false;}
-  if(testBlock())return true;
-  const _k=obPath(entry.unit,entry.freq,entry.period);
-  if(delta)obTrim(_k,Object.keys(delta.vals||{}));
-  const ok=await fbSaveEntryRaw(entry,plans);
-  if(!ok&&delta)obAdd(entry,delta);
-  if(ok)setTimeout(()=>obFlush(),500);
-  return ok;
-}
-async function fbSaveEntryRaw(entry,plans){
+async function fbSaveEntry(entry,plans){
+  if(SGA_TEST){if(!navigator.onLine)return false;testBlock();return true;} // туршилтын хувилбар санд бичихгүй
   if(!fbDB||!window._set)return false;
-  const path="data/"+entry.unit+"_"+entry.freq+"_"+entry.period.replace(/[.\s]/g,"_");
+  const path="data/"+obPath(entry.unit,entry.freq,entry.period);
   try{await Promise.race([window._set(window._r(fbDB,path),entry),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),20000))]);
     const chk=await dbGet(path);const ok=!!(chk&&chk.date===entry.date);
     if(ok&&plans&&plans.length){const t=new Date().toISOString(),k=path.slice(5);for(const pl of plans){try{await dbSet("dreg/"+entry.unit+"/sent/"+k+"/"+String(pl).replace(/[.#$\[\]\/]/g,"_"),{plan:pl,t});}catch(e){console.warn("[SGA receipt]",e);}}}
@@ -2701,6 +2707,7 @@ async function prevVals(freq,period){
   const unit=S.user.code,key=unit+"|"+freq+"|"+pp;
   if(Object.prototype.hasOwnProperty.call(_prevCache,key))return _prevCache[key];
   let e=(S.data||[]).find(d=>d.unit===unit&&d.freq===freq&&d.period===pp);
+  if(!e&&navigator.onLine===false)return null; // интернэтгүй: хүлээхгүй, дараа дахин уншина
   if(!e&&fbDB&&window._get){try{e=await Promise.race([dbGet("data/"+obPath(unit,freq,pp)),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),6000))]);}catch{e=null;}}
   const r=e&&e.values?{period:pp,values:e.values}:null;_prevCache[key]=r;return r;
 }
@@ -2730,58 +2737,65 @@ async function numConfirm(inds,vals,period){
   if(!ws.length)return true;
   return confirm("⚠️ Дараах тоо өмнөх үеийнхээс ("+prev.period+") эрс өөр байна:\n\n"+ws.slice(0,12).join("\n")+(ws.length>12?"\n… бусад "+(ws.length-12):"")+"\n\nТоо зөв бол «OK» дарж илгээнэ үү.\nЗасах бол «Cancel» дарна уу.");
 }
-// ===== ИЛГЭЭГДЭЭГҮЙ МЭДЭЭНИЙ ДАРААЛАЛ =====
-// Интернэт тасарсан үед нэгжийн оруулсан тоог энэ төхөөрөмжид хадгалж, интернэт орж ирэхэд автоматаар илгээнэ.
-// Зөвхөн хэрэглэгчийн шинээр оруулсан тоог (delta) хадгална: илгээхдээ серверийн хамгийн сүүлийн мэдээтэй нэгтгэх тул
-// өөр төхөөрөмжөөс оруулсан шинэ тоог дарж бичихгүй. Нэг үзүүлэлтийг дахин илгээвэл хуучин хүлээгдэж буй утга нь хасагдана.
-const OB_KEY="sga_outbox";
-function obLoad(){try{const a=JSON.parse(localStorage.getItem(OB_KEY)||"[]");return Array.isArray(a)?a:[];}catch{return[];}}
-function obSave(a){try{if(a.length)localStorage.setItem(OB_KEY,JSON.stringify(a));else localStorage.removeItem(OB_KEY);}catch{}obBadge();}
+// ===== НЭГЖИЙН МЭДЭЭ: ЭХЛЭЭД ТӨХӨӨРӨМЖИД, ДАРАА НЬ СЕРВЕРТ =====
+// «Илгээх» дармагц оруулсан тоог энэ төхөөрөмжид (sga_outbox) хадгалж, дараа нь шалгаад илгээнэ. Сервер хүлээж авсан нь батлагдсаны дараа л эндээс хасна:
+// интернэт тасарсан, хуудсаа хаасан ч алга болохгүй, интернэт ороход эсвэл дараагийн нэвтрэлтээр автоматаар илгээгдэнэ.
+// Зөвхөн хэрэглэгчийн оруулсан тоог (vals) хадгалж, илгээхдээ серверийн хамгийн сүүлийн мэдээтэй нэгтгэх тул өөр төхөөрөмжөөс оруулсан тоог дарж бичихгүй.
+const OB_KEY="sga_outbox",_obNow=new Set(); // _obNow: энэ хуудсанд яг одоо шалгаж, илгээж байгаа мэдээ
+let _obMem=[],_obT=0,_obP=null; // _obMem: төхөөрөмжид хадгалж чадаагүй нь (хуудас нээлттэй үед л); _obP: явж байгаа илгээлт
+function obIs(x,y){return x.k===y.k&&x.t===y.t;}
+function obPlans(x){return (x.add||[]).concat(x.drop||[]);}
 function obPath(u,f,p){return u+"_"+f+"_"+String(p).replace(/[.\s]/g,"_");}
-function obTrim(k,ids){
-  if(!ids.length)return;const a=obLoad();let ch=false;
-  a.forEach(it=>{if(it.k!==k)return;ids.forEach(id=>{if(Object.prototype.hasOwnProperty.call(it.vals,id)){delete it.vals[id];ch=true;}});});
-  if(ch)obSave(a.filter(it=>Object.keys(it.vals).length||it.drop||(it.add&&it.add.length)));
+function obLoad(){let a=[];try{a=JSON.parse(localStorage.getItem(OB_KEY)||"[]");}catch{}return (Array.isArray(a)?a:[]).concat(_obMem);}
+function obSave(a){
+  let ok=true;const put=x=>{if(x.length)localStorage.setItem(OB_KEY,JSON.stringify(x));else localStorage.removeItem(OB_KEY);};
+  try{put(a);_obMem=[];}
+  catch{ok=false;_obMem=[];const s=obLoad().filter(y=>a.some(x=>obIs(x,y)));try{put(s);}catch{}_obMem=a.filter(x=>!s.some(y=>obIs(x,y)));}
+  obBadge();return ok;
 }
-function obAdd(entry,delta){
-  const a=obLoad(),k=obPath(entry.unit,entry.freq,entry.period),add=delta.add||[],drop=delta.drop||null;
-  const it=a.find(x=>x.k===k);
-  if(it){ // нэг мэдээг дахин хадгалбал нэг мөрт нэгтгэнэ (шинэ утга давамгайлна)
-    Object.assign(it.vals,delta.vals||{});
-    it.add=Array.from(new Set([...(it.add||[]).filter(p=>p!==drop),...add]));
-    it.drop=drop||(it.drop&&!add.includes(it.drop)?it.drop:null);it.t=Date.now();
-  }else a.push({k,unit:entry.unit,unitName:entry.unitName||"",freq:entry.freq,period:entry.period,vals:Object.assign({},delta.vals||{}),add,drop,t:Date.now()});
-  obSave(a);
+function obDel(it){obSave(obLoad().filter(x=>!obIs(x,it)));}
+function obWait(me){return obLoad().filter(x=>x.unit===me&&!_obNow.has(x.t));} // илгээгдээгүй хүлээгдэж байгаа
+// Маягтад харуулах мэдээ: серверийнх дээр энэ төхөөрөмжид хүлээгдэж байгаа тоог нэмнэ. wait: хүлээгдэж байгаа, now: яг одоо илгээж байгаа төлөвлөгөөнүүд
+function obView(freq,period){
+  const me=S.user.code,k=obPath(me,freq,period),e=S.data.find(d=>d.unit===me&&d.period===period&&d.freq===freq),w=obLoad().filter(x=>x.k===k);
+  if(!w.length)return e||{values:{}};
+  return Object.assign({},e||{plans:[]},{values:Object.assign({},e&&e.values,...w.map(x=>x.vals)),wait:w.flatMap(obPlans),now:w.filter(x=>_obNow.has(x.t)).flatMap(obPlans)});
 }
-let _obBusy=false;
-async function obFlush(manual){
-  if(isExec())return doAuto(manual); // шийдвэр гүйцэтгэгчийн өдрийн мэдээ
-  if(_obBusy)return;
-  if(SGA_TEST){const me=S.user&&S.user.code,a=obLoad(),n=a.filter(it=>it.unit===me).length;if(n&&navigator.onLine){obSave(a.filter(it=>it.unit!==me));toast("✅ (Туршилт) Хүлээгдэж байсан "+n+" мэдээ илгээгдсэн гэж тооцлоо — жинхэнэ санд бичээгүй","ts");}else if(manual&&n)toast("⚠️ Интернэт алга байна","te");obBadge();return;}
-  const me=S.user&&S.user.code;if(!me||!fbDB||!window._get){obBadge();return;}
-  const mine=obLoad().filter(it=>it.unit===me);if(!mine.length){obBadge();return;}
-  _obBusy=true;let sent=0;
-  try{
-    for(const it of mine){
-      let srv;
-      try{srv=await Promise.race([dbGet("data/"+it.k),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),15000))]);}catch(e){break;}
-      const base=srv||{};
-      let plans=Array.from(new Set([...(base.plans||[]),...(it.add||[])]));if(it.drop)plans=plans.filter(p=>p!==it.drop);
-      const entry={unit:it.unit,unitName:it.unitName||base.unitName||"",period:it.period,freq:it.freq,values:Object.assign({},base.values||{},it.vals),plans,date:new Date().toLocaleString("mn-MN")};
-      if(!(await fbSaveEntryRaw(entry,it.add||[])))break;
-      const idx=S.data.findIndex(d=>d.unit===entry.unit&&d.period===entry.period&&d.freq===entry.freq);if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-      try{api("saveData",{data:JSON.stringify(entry)});}catch{}
-      obSave(obLoad().filter(x=>!(x.t===it.t&&x.k===it.k)));sent++;
-    }
-  }finally{_obBusy=false;}
+// Төхөөрөмж «интернэтгүй» гэж буруу заах нь бий тул нэг хүсэлтээр лавлана. Үнэхээр интернэтгүй бол тэр дор нь мэдэгдэнэ
+async function netOn(){
+  if(navigator.onLine!==false)return true;
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),5000);
+  try{await fetch(window._r(fbDB,"config/ver/q").toString()+".json",{cache:"no-store",signal:ac.signal});return true;}catch{return false;}finally{clearTimeout(tm);}
+}
+async function obLock(f){while(_obP)try{await _obP;}catch{}const p=_obP=f();try{return await p;}finally{if(_obP===p)_obP=null;}} // илгээлтүүд нэг нэгээрээ явна
+// Нэг мэдээг серверийн сүүлийн хувилбартай нэгтгэж илгээнэ. Уншиж чадаагүй бол бичихгүй
+async function obSend1(it){
+  let srv;
+  try{srv=await Promise.race([dbGet("data/"+it.k),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),15000))]);}catch(e){return false;}
+  const base=srv||{};
+  let plans=Array.from(new Set([...(base.plans||[]),...(it.add||[])]));if(it.drop)plans=plans.filter(p=>p!==it.drop);
+  const entry={unit:it.unit,unitName:it.unitName||base.unitName||"",period:it.period,freq:it.freq,values:Object.assign({},base.values||{},it.vals),plans,date:new Date().toLocaleString("mn-MN")};
+  if(!(await fbSaveEntry(entry,it.add||[])))return false;
+  obDel(it);
+  const i=S.data.findIndex(d=>d.unit===entry.unit&&d.period===entry.period&&d.freq===entry.freq);if(i>=0)S.data[i]=entry;else S.data.push(entry);
   try{saveDataLocal();}catch{}
-  if(sent)toast("✅ Хүлээгдэж байсан "+sent+" мэдээ Ерөнхий газарт хүрлээ","ts");
+  try{api("saveData",{data:JSON.stringify(entry)});}catch{}
+  return true;
+}
+async function obFlush(manual){ // интернэт ороход, минут тутам, нэвтрэхэд
+  if(isExec())return doAuto(manual); // шийдвэр гүйцэтгэгчийн өдрийн мэдээ
+  if(_obP)return;
+  const me=S.user&&S.user.code;if(!me||!fbDB||!window._get||!obWait(me).length){obBadge();return;}
+  let sent=0;
+  await obLock(async()=>{if(await netOn())for(const it of obWait(me)){if(!obLoad().some(x=>obIs(x,it)))continue;if(!(await obSend1(it)))break;sent++;}});
+  obBadge();if(!S.user||S.user.code!==me)return;
+  if(sent){toast((SGA_TEST?"(Туршилт, санд бичээгүй) ":"✅ ")+"Хүлээгдэж байсан "+sent+" мэдээ Ерөнхий газарт хүрлээ","ts");
+    const a=document.activeElement;if(S.tab==="data"&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))dataRedraw();} // бичиж байвал саад болохгүй
   else if(manual)toast("⚠️ Одоохондоо илгээж чадсангүй. Интернэт орж ирэхэд автоматаар илгээнэ.","te");
-  obBadge();
 }
 function obBadge(){
   let b=document.getElementById("obPill");
-  const me=S.user&&S.user.code,ex=isExec(),n=ex?doMine().length:me?obLoad().filter(it=>it.unit===me).length:0;
+  const me=S.user&&S.user.code,ex=isExec(),n=ex?doMine().length:me?obWait(me).length:0;
   if(!n){if(b)b.remove();return;}
   if(!b){b=document.createElement("button");b.id="obPill";b.type="button";
     b.style.cssText="position:fixed;left:12px;bottom:44px;z-index:9998;background:#7A2232;color:#fff;border:0;border-radius:4px;padding:10px 16px;font:600 13px Inter,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.2);cursor:pointer;max-width:calc(100vw - 24px)";
@@ -2790,107 +2804,65 @@ function obBadge(){
 }
 // Тойргийн мэдээ (өдрийн мэдээ) серверт хүрээгүй бол дахин оролдоно
 async function distRetry(){
-  if(SGA_TEST||!S.user||S.user.isAdmin)return;
+  if(SGA_TEST||!S.user||S.user.isAdmin||_distN)return;
   let dirty=false;try{dirty=localStorage.getItem("sga_dist_dirty")==="1";}catch{}
   if(!dirty)return;
-  try{const r=await syncDist();if(r&&r.ok){try{localStorage.removeItem("sga_dist_dirty");}catch{}toast("✅ Хүлээгдэж байсан тойргийн мэдээ серверт хадгалагдлаа","ts");}}catch(e){}
+  try{const r=await syncDist();if(r&&r.ok){if(!_distN)try{localStorage.removeItem("sga_dist_dirty");}catch{}toast("✅ Хүлээгдэж байсан тойргийн мэдээ серверт хадгалагдлаа","ts");}}catch(e){}
 }
 addEventListener("online",()=>setTimeout(()=>{obFlush();distRetry();},2000));
 setInterval(()=>{if(S.user&&(isExec()?doMine():obLoad()).length)obFlush();distRetry();},60000);
 function saveFailMsg(e){console.error("[SGA save]",e);toast("⚠️ Өөрчлөлт серверт хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.","te");}
-function fbFailMsg(){toast("❌ Мэдээ Ерөнхий газарт ХҮРСЭНГҮЙ. Мэдээ энэ төхөөрөмжид хадгалагдсан тул алга болохгүй: интернэт орж ирэхэд автоматаар илгээгдэнэ. Хуудсаа хааж болно, дараа нэвтрэхэд илгээнэ.","te");}
-async function withServer(local,unit,period,freq){
-  let srv=null;
-  if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data/"+unit+"_"+freq+"_"+period.replace(/[.\s]/g,"_")));if(s&&s.exists&&s.exists())srv=s.val();}catch(e){}}
-  if(!srv||!srv.values)return local;
-  if(!local)return srv;
-  return Object.assign({},local,{values:Object.assign({},local.values||{},srv.values||{}),plans:Array.from(new Set([...(local.plans||[]),...(srv.plans||[])]))});
+function subVals(inds){const o={};inds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)o[i.id]=i.type==="text"?el.value:parseVal(el.value);});return o;}
+function subIds(vals){return Object.fromEntries(Object.entries(vals).map(([i,v])=>["v_"+i,v]));}
+function subSame(vals){return (i,v)=>i in vals&&(v===vals[i]||parseVal(v)===vals[i]);} // илгээсэн тоо хэвээрээ байгаа эсэх
+async function subBusy(b,f,txt){ // давхар дарахаас сэргийлж, ажиллаж байгааг товч дээр нь харуулна
+  if(b.disabled)return;const t=b.textContent;b.disabled=true;b.textContent=txt||"⏳ Илгээж байна...";
+  try{await f();}finally{if(b.isConnected){b.disabled=false;b.textContent=t;}}
 }
-async function commitUnitPlan(plan,period,vals,hasAny){
-  const freq=dFreq;
-  const idx=S.data.findIndex(d=>d.unit===S.user.code&&d.period===period&&d.freq===freq);
-  const prev=await withServer(idx>=0?S.data[idx]:null,S.user.code,period,freq);
-  const mergedValues=Object.assign({},prev&&prev.values||{},vals);
-  const prevPlans=(prev&&prev.plans!==undefined)?prev.plans:[];
-  const mergedPlans=hasAny?Array.from(new Set([...prevPlans,plan])):prevPlans.filter(p=>p!==plan);
-  const entry={unit:S.user.code,unitName:S.user.name,period,freq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
-  if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-  const ok=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});if(!ok)fbFailMsg();
-  try{api("saveData",{data:JSON.stringify(entry)});}catch{}
-  try{saveDataLocal();}catch{}
-  return ok;
+// Нэг төлөвлөгөөний мэдээг эхлээд төхөөрөмжид хадгалж, дараа нь шалгаж (check), илгээнэ.
+// Буцаах утга: true — сервер хүлээж авсан, false — төхөөрөмжид хүлээгдэж үлдсэн, null — шалгалтаар зогссон, хадгалснаа буцаасан.
+async function obSubmit(plan,period,vals,hasAny,check){
+  const me=S.user,freq=dFreq,k=obPath(me.code,freq,period);
+  if(obLoad().some(x=>x.k===k&&_obNow.has(x.t)&&obPlans(x).includes(plan))){toast("⏳ «"+plan+"» мэдээг илгээж байна, түр хүлээнэ үү","tw");return null;}
+  const it={k,unit:me.code,unitName:me.name,freq,period,vals,add:hasAny?[plan]:[],drop:hasAny?null:plan,t:_obT=Math.max(Date.now(),_obT+1)};
+  _obNow.add(it.t);const kept=obSave(obLoad().concat(it));
+  const slow=setTimeout(()=>{if(kept)toast("💾 Мэдээ энэ төхөөрөмжид хадгалагдлаа. Илгээж байна...","ts");},1200);
+  let r=false,on=false;
+  try{
+    on=await netOn();
+    if(check&&!(await check(on))){obDel(it);return null;}
+    // Энэ төлөвлөгөөний өмнө нь илгээгдээгүй хүлээгдэж байсан хувилбарыг шинэ нь орлоно
+    obSave(obLoad().filter(x=>obIs(x,it)||x.k!==k||_obNow.has(x.t)||obPlans(x).some(p=>p!==plan)));
+    if(on)r=await obLock(async()=>{
+      for(const x of obWait(me.code))if(x.k===k&&x.t<it.t&&!(await obSend1(x)))return false; // тухайн хугацааны өмнө хадгалсан мэдээ эхэлж явна
+      return obSend1(it);
+    });
+  }finally{clearTimeout(slow);_obNow.delete(it.t);obBadge();}
+  if(r){setTimeout(()=>obFlush(),500);return true;}
+  if(!S.user||S.user.code===me.code)toast(kept?"⚠️ Мэдээ Ерөнхий газарт хараахан хүрээгүй. Энэ төхөөрөмжид хадгалагдсан тул алга болохгүй: интернэт ормогц, эсвэл дараа нэвтрэхэд өөрөө илгээгдэнэ.":"❌ Мэдээ Ерөнхий газарт хүрсэнгүй, энэ төхөөрөмжид ч хадгалагдсангүй. Хуудсаа хаалгүй интернэтээ шалгаад дахин илгээнэ үү.","te",7000);
+  if(on){const e=S.data.find(d=>d.unit===it.unit&&d.period===period&&d.freq===freq)||{}; // сан хариу өгөхгүй ч интернэттэй бол хуучин хүснэгтэд нөөцөлнө
+    try{api("saveData",{data:JSON.stringify({unit:it.unit,unitName:it.unitName,period,freq,values:Object.assign({},e.values,vals),plans:[...new Set([...(e.plans||[]),...it.add])].filter(p=>p!==it.drop),date:new Date().toLocaleString("mn-MN")})});}catch{}}
+  return false;
 }
-
-// Зөвхөн НЭГ төлөвлөгөөний талбаруудыг цуглуулж, тухайн периодын entry-д зөвхөн энэ
-// төлөвлөгөөний хэсгийг нэгтгэж хадгалдаг — бусад төлөвлөгөөний хэсэгт хэзээ ч хүрэхгүй.
+// Зөвхөн НЭГ төлөвлөгөөний талбаруудыг цуглуулж, тухайн хугацааны мэдээнд зөвхөн энэ төлөвлөгөөний хэсгийг нэгтгэж
+// хадгалдаг — бусад төлөвлөгөөний хэсэгт хэзээ ч хүрэхгүй.
 async function subDataForPlan(plan,period){
   const grpLock=getPlanLock(plan);
   if(grpLock&&!S.user.isAdmin){toast("🔒 '"+plan+"' хаалттай — илгээх боломжгүй","te");return;}
-  if(!(await planFresh([plan])))return;
-  const pInds=S.inds.filter(i=>i.freq===dFreq&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim()));
-  const vals={};
-  pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)vals[i.id]=parseVal(el.value);});
-  const hasAny=Object.values(vals).some(v=>v!==undefined&&v!==null&&v!=="");
+  const me=S.user.code,freq=dFreq,per=dPer,pInds=S.inds.filter(i=>i.freq===freq&&(i.plans||[]).some(p=>p&&p.trim()===plan.trim())),vals=subVals(pInds);
+  const hasAny=Object.values(vals).some(hasVal);
   if(!hasAny&&!confirm("«"+plan+"»-д ямар ч утга оруулаагүй байна. Хоосноор илгээх үү?"))return;
-  if(hasAny&&!(await numConfirm(pInds,vals,period)))return;
-  const idx=S.data.findIndex(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq);
-  const prev=await withServer(idx>=0?S.data[idx]:null,S.user.code,period,dFreq);
-  const mergedValues=Object.assign({},prev&&prev.values||{},vals);
-  const prevPlans=(prev&&prev.plans!==undefined)?prev.plans:[];
-  const mergedPlans=hasAny?Array.from(new Set([...prevPlans,plan])):prevPlans.filter(p=>p!==plan);
-  const entry={unit:S.user.code,unitName:S.user.name,period,freq:dFreq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
-  if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-  const fbOk=await fbSaveEntry(entry,hasAny?[plan]:[],{vals,add:hasAny?[plan]:[],drop:hasAny?null:plan});
-  try{api("saveData",{data:JSON.stringify(entry)});}catch{}
-  try{saveDataLocal();}catch{}
-  if(!fbOk)fbFailMsg();else if(!checkAllSent()){toast("✅ «"+plan+"» мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
-  const keepUnsent={};document.querySelectorAll("[id^='v_']").forEach(el=>{if(!Object.prototype.hasOwnProperty.call(vals,el.id.slice(2))&&el.value)keepUnsent[el.id]=el.value;});
-  renderTab("data");
-  Object.entries(keepUnsent).forEach(([id,v])=>{const el=document.getElementById(id);if(el&&!el.value&&!el.disabled)el.value=v;});
-}
-
-async function subData(){
-  if(!(await planFresh(myActivePlans().slice())))return;
-  const AP=myActivePlans();
-  const inds=S.inds.filter(i=>i.freq===dFreq);
-  const filteredInds=AP.length>0?inds.filter(i=>(i.plans||[]).some(p=>AP.includes(p))):[];
-  const groups={};filteredInds.forEach(i=>{const pl=(i.plans&&i.plans[0])||"Бусад";if(!groups[pl])groups[pl]=[];groups[pl].push(i);});
-  // Хэсэг (төлөвлөгөө) бүрийг өөрийн хаалттай/нээлттэй period-т нь ангилж, period тус бүрээр тусад нь хадгална.
-  // Аль ТӨЛӨВЛӨГӨӨ энэ period-т орсныг бас тэмдэглэнэ (entry.plans) — "хуваалцсан үзүүлэлт"-ээс болж
-  // буруу "илгээсэн" гэж тоологдохоос сэргийлж, Нэгдсэн дүн дээр яг аль төлөвлөгөөгөөр илгээснийг нь баримтаар шалгах боломжтой болно.
-  const byPeriod={},byPeriodPlans={};
-  Object.entries(groups).forEach(([pl,pInds])=>{
-    const grpLock=getPlanLock(pl);
-    if(grpLock&&!S.user.isAdmin)return; // хаалттай хэсгийг алгасна — өөрчлөхгүй
-    const period=grpLock?grpLock.period:dPer;
-    if(!byPeriod[period])byPeriod[period]={};
-    if(!byPeriodPlans[period])byPeriodPlans[period]=new Set();
-    byPeriodPlans[period].add(pl);
-    pInds.forEach(i=>{const el=document.getElementById("v_"+i.id);if(el)byPeriod[period][i.id]=parseVal(el.value);});
-  });
-  const periods=Object.keys(byPeriod);
-  if(!periods.length){toast("🔒 Бүх хэсэг хаалттай — мэдээ илгээх боломжгүй","te");return;}
-  for(const period of periods){const pI=filteredInds.filter(i=>Object.prototype.hasOwnProperty.call(byPeriod[period],i.id));if(!(await numConfirm(pI,byPeriod[period],period)))return;}
-  let fbOkAll=true;
-  for(const period of periods){
-    const idx=S.data.findIndex(d=>d.unit===S.user.code&&d.period===period&&d.freq===dFreq);
-    const prev=await withServer(idx>=0?S.data[idx]:null,S.user.code,period,dFreq);
-    // Өмнөх утгуудтай нэгтгэнэ (зөвхөн одоо бөглөж буй хэсгийг дарж бичнэ, бусад төлөвлөгөөний өмнөх утгыг устгахгүй)
-    const mergedValues=Object.assign({},prev&&prev.values||{},byPeriod[period]);
-    const mergedPlans=Array.from(new Set([...(prev&&prev.plans||[]),...byPeriodPlans[period]]));
-    const entry={unit:S.user.code,unitName:S.user.name,period,freq:dFreq,values:mergedValues,plans:mergedPlans,date:new Date().toLocaleString("mn-MN")};
-    if(idx>=0)S.data[idx]=entry;else S.data.push(entry);
-    if(!(await fbSaveEntry(entry,[...byPeriodPlans[period]],{vals:byPeriod[period],add:[...byPeriodPlans[period]],drop:null})))fbOkAll=false;
-    api("saveData",{data:JSON.stringify(entry)});
-  }
-  try{saveDataLocal();}catch{}
-  if(!fbOkAll)fbFailMsg();else if(!checkAllSent()){toast("✅ Мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
-  renderTab("data");
+  const r=await obSubmit(plan,period,vals,hasAny,async on=>(!on||await planFresh([plan]))&&(!hasAny||await numConfirm(pInds,vals,period)));
+  if(!S.user||S.user.code!==me)return;
+  if(r===null){ // зогссон: оруулсан тоог маягтад нь хэвээр харуулна
+    const here=dFreq===freq&&dPer===per;dFreq=freq;dPer=per;dataRedraw(subIds(vals),here?null:()=>true);return;}
+  if(r&&!checkAllSent()){toast((SGA_TEST?"(Туршилт, санд бичээгүй) ":"✅ ")+"«"+plan+"» мэдээ Ерөнхий газарт хүрлээ ("+new Date().toTimeString().slice(0,5)+")","ts");SND.play("send");}
+  if(S.tab==="data")dataRedraw(null,dFreq===freq&&dPer===per?subSame(vals):null); // бусад төлөвлөгөөнд бичсэн, эсвэл илгээж байх зуур өөрчилсөн тоо хэвээр үлдэнэ
 }
 
 function prtCur(){
   const inds=S.inds.filter(i=>i.freq===dFreq);
-  const e=S.data.find(d=>d.unit===S.user.code&&d.period===dPer&&d.freq===dFreq)||{values:{}};
+  const e=obView(dFreq,dPer);
   showPrintModal(S.user.name,dPer,inds.map(i=>[i.name,fV((e.values||{})[i.id],i.type)]));
 }
 
@@ -3373,7 +3345,7 @@ function lSum(){
 
 // Админ гараар "Илгээсэн" гэж буруу тэмдэглэгдсэн нэгжийг тухайн төлөвлөгөөнд "Илгээгээгүй" болгож засна.
 // Зөвхөн entry.plans тэмдэглэгээг л засна — оруулсан тоо, утга огт хөндөгдөхгүй.
-// Тухайн нэгж дараа нь энэ төлөвлөгөөгөө ЖИНХЭНЭ илгээвэл, subData() автоматаар дахин зөв тэмдэглэнэ.
+// Тухайн нэгж дараа нь энэ төлөвлөгөөгөө ЖИНХЭНЭ илгээвэл, subDataForPlan() автоматаар дахин зөв тэмдэглэнэ.
 async function revokePlanForUnit(ucode,uname,plan,entries){
   if(!entries.length)return;
   if(entries.some(e=>_yrObjs.has(e)))return toast("Архивласан мэдээг засахгүй","te");
@@ -4864,15 +4836,15 @@ function sv2UnitBanner(card){
     bn.innerHTML="<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap'><span style='font-size:14px;font-weight:700;color:var(--bl)'>📅 Улирлын судалгаа</span><span style='font-size:13px'>"+esc(rd.title)+"</span>"+(own?"<span class='badge bok'>✅ Ирүүлсэн "+esc(own.cellsAt||own.date||"")+"</span>":"")+"</div><div style='font-size:12px;margin-top:4px'>"+sv2DeadlineHtml(rd.deadline)+"</div>";
     if(own===undefined&&fbDB&&window._get){
       if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=null;
-      window._get(window._r(fbDB,"survey/responses/"+rd.id+"/"+S.user.code)).then(s=>{const v=s&&s.exists&&s.exists()?s.val():null;if(v){S._sv2Own[rd.id]=v;if(S.tab==="data")renderTab("data");}}).catch(()=>{});
+      window._get(window._r(fbDB,"survey/responses/"+rd.id+"/"+S.user.code)).then(s=>{const v=s&&s.exists&&s.exists()?s.val():null;if(v){S._sv2Own[rd.id]=v;if(S.tab==="data")dataRedraw();}}).catch(()=>{});
     }
     const br=mk("div");br.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
     const bt=mk("button","btn bs");bt.textContent="📥 Загвар татах";bt.onclick=async()=>{const d=await sv2TmplData();if(d)sv2Download(sv2().tmpl.name,d);else toast("⚠️ Загвар уншигдсангүй","te");};br.appendChild(bt);
     const ul=mk("label","btn "+(own?"bx":"bw"));ul.style.cursor="pointer";ul.textContent=own?"🔁 Дахин оруулах":"📤 Бөглөсөн Excel оруулах";
     const ui=mk("input");ui.type="file";ui.accept=".xlsx,.xls";ui.style.display="none";ul.appendChild(ui);
-    ui.onchange=async()=>{if(ui.files[0]&&await sv2Submit(rd.id,S.user,ui.files[0])){if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=S._sv2Resp[rd.id][S.user.code];renderTab("data");}ui.value="";};
+    ui.onchange=async()=>{if(ui.files[0]&&await sv2Submit(rd.id,S.user,ui.files[0])){if(!S._sv2Own)S._sv2Own={};S._sv2Own[rd.id]=S._sv2Resp[rd.id][S.user.code];if(S.tab==="data")dataRedraw();}ui.value="";};
     const bfl=mk("button","btn "+(own?"bx":"bw"));bfl.textContent="✏️ Сайт дээр бөглөх";bfl.title="Excel нээхгүйгээр «Нэгтгэл» хуудсуудыг сайт дээр шууд бөглөнө";
-    bfl.onclick=()=>sv2FillDialog(rd,S.user,()=>{if(S.tab==="data")renderTab("data");});
+    bfl.onclick=()=>sv2FillDialog(rd,S.user,()=>{if(S.tab==="data")dataRedraw();});
     br.insertBefore(bfl,br.firstChild);
     br.appendChild(ul);
     if(own&&own.data){const bd=mk("button","btn bx");bd.textContent="📎 Миний файл";bd.onclick=()=>sv2Download(own.name,own.data);br.appendChild(bd);}
@@ -6064,9 +6036,9 @@ function holMem(){try{return JSON.parse(localStorage.getItem("sga_hol")||"null")
 function holOf(s){return (S.hol||(S.hol=holMem()))[s]||null;}
 function holKeep(v){S.hol=v;try{localStorage.setItem("sga_hol",JSON.stringify(v));}catch{}}
 function holLoad(){ // 10 минутад нэг удаа уншина; уншиж чадахгүй бол энэ төхөөрөмжид хадгалснаар үргэлжилнэ
-  if(!fbDB||!window._get||navigator.onLine===false)return Promise.resolve();
+  if(!fbDB||!window._get)return Promise.resolve();
   if(_holP&&Date.now()-_holT<6e5)return _holP;_holT=Date.now();
-  return _holP=Promise.race([(async()=>{try{const v=await dbGet("config/holidays")||{};holKeep(SGA_TEST?Object.assign({},v,holMem()):v);}catch{_holT=0;}})(),new Promise(r=>setTimeout(r,4000))]);
+  return _holP=Promise.race([(async()=>{try{if(!(await netOn()))throw 0;const v=await dbGet("config/holidays")||{};holKeep(SGA_TEST?Object.assign({},v,holMem()):v);}catch{_holT=0;}})(),new Promise(r=>setTimeout(r,4000))]);
 }
 function dWork(s){const x=holOf(s);if(x)return !!x.w;if(HOL_FIX[s.slice(5)])return false;const w=dD(s).getDay();return w!==0&&w!==6;}
 function dOff(s){if(dWork(s))return "";const x=holOf(s);return (x&&x.n)||HOL_FIX[s.slice(5)]||OFFD;} // амралтын өдрийн нэр; ажлын өдөр бол хоосон
@@ -6114,7 +6086,7 @@ function doFlush(){_doN++;return _doP=_doP.catch(()=>{}).then(doRun).finally(()=
 async function doRun(){
   const out={};
   for(const it of doMine()){let s;
-    try{s=navigator.onLine===false?"net":await doSend(it);if(s==="net")S._dxOff=Date.now();}catch(e){s=e&&e.status&&e.status<500&&e.status!==429?"deny":"net";if(s==="net")S._dxOff=Date.now();else console.warn("[SGA daily]",e);}
+    try{s=(await netOn())?await doSend(it):"net";if(s==="net")S._dxOff=Date.now();}catch(e){s=e&&e.status&&e.status<500&&e.status!==429?"deny":"net";if(s==="net")S._dxOff=Date.now();else console.warn("[SGA daily]",e);}
     out[doKey(it)]=s;
     if(s!=="net")S._dxOff=0;if(s==="ok"){if(S._dxC&&S._dxC.k===it.u+"/"+it.no)S._dxC.R[it.d]=it.rec;}
     if(s==="ok"||s==="old")doDrop(it);
@@ -6156,7 +6128,7 @@ async function dExec(c){
   hist.innerHTML=form.innerHTML="<div class='dz'>⏳ Ачаалж байна...</div>";
   const [m1]=dRange("month",today),wk=dRange("week",today)[0];
   const all=[...new Set([...dDays(m1,today),...days])],R={},ck=u+"/"+no,C0=S._dxC&&S._dxC.k===ck?S._dxC:null;
-  let XQ=C0?C0.XQ:[],PL=C0?C0.PL:{},off=!!C0&&(navigator.onLine===false||Date.now()-(S._dxOff||0)<15000); // интернэтгүй бол сүүлд уншсанаа шууд харуулна
+  let XQ=C0?C0.XQ:[],PL=C0?C0.PL:{},off=!!C0&&(Date.now()-(S._dxOff||0)<15000||!(await netOn())); // интернэтгүй бол сүүлд уншсанаа шууд харуулна
   if(off)all.forEach(d=>R[d]=C0.R[d]);
   else{let n=0,late=0;const L=all.length+1; // сүлжээ маш удаан бол 12 секунд хүлээгээд маягтыг нээнэ
     await Promise.race([Promise.all([...all.map(async d=>{try{const x=await dbGet("daily/"+u+"/"+d+"/"+no);if(!late){R[d]=x;n++;}}catch{}}),
