@@ -837,7 +837,7 @@ async function yrArchive(y,say){
   say("3/3. Идэвхтэй жагсаалтаас хасаж байна…");
   const off=Object.assign({},S.planDeadlinesOff||{},S.planDeadlines||{}),fin={};
   Object.keys(c.srv).forEach(k=>fin["data/"+k]=null);Object.keys(c.dist).forEach(k=>fin["config/dist/"+k]=null);
-  const mark={ts:Date.now(),n:Object.keys(A||{}).length,dn:Object.values(B||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0)};
+  const mark={ts:Date.now(),n:Object.keys(A||{}).length,dn:Object.values(B||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0),plans:(S.plans||[]).filter(p=>!planYr(p))};
   fin["config/yearArchives/"+y]=mark;fin["activePlans"]=null;fin["config/planDeadlines"]=null;fin["config/planDeadlinesOff"]=Object.keys(off).length?off:null;
   await window._upd(window._r(fbDB),fin); // бүгд нэг дор: эсвэл бүгд хийгдэнэ, эсвэл юу ч өөрчлөгдөхгүй
   S.activePlans=[];S.planDeadlines={};S.planDeadlinesOff=off;
@@ -1547,7 +1547,7 @@ async function tCalendar(c){
 }
 function calForm(it){
   const ov=mk("div","modal-overlay");const bx=mk("div","modal-box");bx.style.width="480px";ov.appendChild(bx);
-  const plans=S.plans||[];
+  const plans=curPlans().concat(it&&it.plan&&planOld(it.plan)?[it.plan]:[]);
   bx.innerHTML="<h3>"+(it?"✏️ Хуваарь засах":"➕ Хүргүүлэх хугацаа нэмэх")+"</h3>"
     +"<div class='mfi'><label>Төлөвлөгөө</label><select id='cfP'>"+plans.map(p=>"<option"+(it&&it.plan===p?" selected":"")+">"+esc(p)+"</option>").join("")+"</select></div>"
     +"<div class='mfi'><label>Хугацаа (тайлант үе)</label><select id='cfR'></select></div>"
@@ -1829,6 +1829,34 @@ function planFreq(pl){if(S.planFreqs&&S.planFreqs[pl])return S.planFreqs[pl];con
 // Төлөвлөгөөний нэрийг харуулахад: сан дахь түлхүүр (хуучин нэр) өөрчлөгдөхгүй, зөвхөн харагдах бичгийг засна
 function planLabel(p){return String(p).replace("Харааа","Хараа");}
 const UNUSED_PLANS=["ЗГ 2024-2028","2026-2030"];
+// ===== Архивласан оны төлөвлөгөө =====
+// Төлөвлөгөөний нэр, асуулт нь архивын мэдээг уншихад хэрэгтэй тул устгахгүй, харин одоогийн жагсаалтаас салгана.
+// Тэмдэглэгээнд нэрс байхгүй бол (анхны 2026 оны архив) тухайн онд хаагдсан хугацаанаас нь танина.
+function planYr(p){for(const [y,m] of Object.entries(S.yrArch||{})){if(m&&(m.plans?m.plans.includes(p):(S.lockedPeriods||[]).some(l=>l&&l.plan===p&&yrOf(l.period)===+y)))return +y;}return null;}
+function planOld(p){return !!planYr(p)&&!(S.activePlans||[]).includes(p);}
+function curPlans(){return (S.plans||[]).filter(p=>!planOld(p));}
+// Сонгосон онд харагдах төлөвлөгөө: архивласан он бол тэр онынх, бусад үед одоогийнх
+function yearPlans(){const y=viewYear();return (S.yrArch||{})[y]?(S.plans||[]).filter(p=>planYr(p)===y||(S.activePlans||[]).includes(p)):curPlans();}
+function indYr(i){const ps=(i&&i.plans)||[];if(!ps.length)return true;const a=yearPlans();return ps.some(p=>a.includes(p));}
+function indOld(i){const ps=((i&&i.plans)||[]).filter(p=>(S.plans||[]).includes(p));return ps.length>0&&ps.every(planOld);}
+// Өмнөх оны төлөвлөгөөг шинэ онд ашиглах: асуултыг нь шинэ дугаартай хуулж, тусдаа төлөвлөгөө үүсгэнэ (архив хөндөгдөхгүй)
+async function planReuse(p,ny){
+  const nm=p.replace(/ \(20\d\d\)$/,"")+" ("+ny+")";
+  if(S.plans.includes(nm)){toast("«"+nm+"» аль хэдийн байна","te");return false;}
+  const src=S.inds.filter(i=>(i.plans||[]).includes(p));
+  if(!confirm("«"+nm+"» нэртэй шинэ төлөвлөгөө үүсгэж, "+src.length+" асуултыг хуулах уу?\n\n"+planYr(p)+" оных архивт хэвээрээ үлдэнэ. Шинэ төлөвлөгөөг чагталтал нэгжүүдэд харагдахгүй."))return false;
+  const t0=Date.now();
+  S.plans.push(nm);
+  src.forEach((i,k)=>S.inds.push(Object.assign({},i,{id:"i"+(t0+k),plans:[nm]})));
+  if(S.planFreqs[p])S.planFreqs[nm]=S.planFreqs[p];
+  if(S.planHints[p])S.planHints[nm]=S.planHints[p];
+  if(S.planModes[p])S.planModes[nm]=Object.assign({},S.planModes[p]);
+  if(planTarget(p)){S.planTargets=S.planTargets||{};S.planTargets[nm]=planTarget(p).slice();}
+  if(!await savePlans()&&!SGA_TEST){S.plans=S.plans.filter(x=>x!==nm);S.inds=S.inds.filter(i=>!(i.plans||[]).includes(nm));return false;} // туршилтад зөвхөн дэлгэцэд харуулна
+  await saveInds();await savePlanFreqs();await savePlanHints();await savePlanModes();
+  try{await savePlanTargets();}catch(e){saveFailMsg(e);}
+  return nm;
+}
 function fillLanding(){
   try{
     // Нэвтрээгүй, анх нээж буй хүнд ашиглагдахгүй туршилтын төлөвлөгөөнүүдийг харуулахгүй
@@ -2991,7 +3019,7 @@ function tSummary(c){
   const fi3=mk("div","fi");fi3.innerHTML="<label>Шүүлт — Төлөвлөгөө / АД</label>";
   const s3=mk("select");s3.id="sPl";
   const o0=mk("option");o0.value="all";o0.textContent="— Бүх үзүүлэлт —";s3.appendChild(o0);
-  S.plans.filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s3.appendChild(o);});
+  yearPlans().filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s3.appendChild(o);});
   s3.onchange=lSum;fi3.appendChild(s3);fr2.appendChild(fi3);
   const fi4=mk("div","fi");fi4.innerHTML="<label>Бүлэг</label>";
   const s4=mk("select");s4.id="sGrp";
@@ -3024,7 +3052,7 @@ function lSum(){
     else selPeriods=sps.filter(p=>p===from||p===to);
   } else if(from){selPeriods=[from];}
   else if(to){selPeriods=[to];}
-  let inds=S.inds.filter(i=>i.freq===sFreq);
+  let inds=S.inds.filter(i=>i.freq===sFreq&&indYr(i));
   if(plan!=="all")inds=inds.filter(i=>i.plans&&i.plans.some(pl=>pl&&pl.trim()===plan.trim()));
   // Period бүрт нэгж тус бүрийн хамгийн сүүлийн оруулгыг авна (unit+period pair)
   const entries=S.data.filter(d=>selPeriods.includes(d.period)&&d.freq===sFreq);
@@ -3618,7 +3646,7 @@ function summarySel(){
   if(from&&to){const fi=sps.indexOf(from),ti=sps.indexOf(to);if(fi>=0&&ti>=0)sel=sps.slice(Math.min(fi,ti),Math.max(fi,ti)+1);else sel=sps.filter(p=>p===from||p===to);}
   else if(from)sel=[from];else if(to)sel=[to];
   if(!sel.length){toast("Хугацаа сонгоно уу","te");return null;}
-  let inds=S.inds.filter(i=>i.freq===freq);
+  let inds=S.inds.filter(i=>i.freq===freq&&indYr(i));
   if(planF!=="all")inds=inds.filter(i=>i.plans&&i.plans.some(pl=>pl&&pl.trim()===planF.trim()));
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
   const entries=S.data.filter(d=>sel.includes(d.period)&&d.freq===freq);
@@ -3695,7 +3723,7 @@ function tAI(c){
   const card=mk("div","card");card.innerHTML="<h2>✨ AI Тайлан</h2>";
   const fr=mk("div","fr");
   const fi1=mk("div","fi");fi1.innerHTML="<label>Төлөвлөгөө / Албан даалгавар</label>";
-  const s1=mk("select");s1.id="aP";S.plans.forEach(p=>{const o=mk("option");o.textContent=p;s1.appendChild(o);});fi1.appendChild(s1);fr.appendChild(fi1);
+  const s1=mk("select");s1.id="aP";yearPlans().forEach(p=>{const o=mk("option");o.textContent=p;s1.appendChild(o);});fi1.appendChild(s1);fr.appendChild(fi1);
 
   const fi2=mk("div","fi");fi2.innerHTML="<label>Тайлант хугацаа</label><input id='aPer' value='"+P.q[0]+"'>";fr.appendChild(fi2);
   card.appendChild(fr);
@@ -4710,7 +4738,7 @@ function buildLockCard(c){
   setTimeout(()=>{
     const plSel=document.getElementById("lockPlan"),fsel=document.getElementById("lockFreq"),info=document.getElementById("lockInfo");
     if(!plSel||!fsel||!info)return;
-    const lockable=S.plans.filter(p=>!getPlanLock(p));
+    const lockable=curPlans().filter(p=>!getPlanLock(p));
     if(!lockable.length){plSel.innerHTML="<option value=''>— Бүх төлөвлөгөө хаагдсан —</option>";info.textContent="";return;}
     lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);plSel.appendChild(o);});
     function fillLockInfo(){
@@ -5049,7 +5077,7 @@ function buildCfg(c){
   dlTbl.innerHTML="<tr><th style='width:60px'>Сануулга</th><th style='text-align:left'>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th></tr>";
   const weekDays=[["0","Ням"],["1","Даваа"],["2","Мягмар"],["3","Лхагва"],["4","Пүрэв"],["5","Баасан"],["6","Бямба"]];
   const dlRows=[];
-  S.plans.forEach(pl=>{
+  curPlans().forEach(pl=>{
     const freq=S.planFreqs[pl]||"week";
     const freqLbl=freq==="week"?"7 хоног":freq==="month"?"Сар бүр":freq==="quarter"?"Улирал бүр":"Жил бүр";
     const isOn=!!S.planDeadlines[pl];
@@ -5106,7 +5134,7 @@ function buildCfg(c){
   const cfgPlanFi=mk("div","fi");cfgPlanFi.innerHTML="<label>Төлөвлөгөө</label>";
   const cfgPlanSel=mk("select");cfgPlanSel.id="cfgPlan";
   const cfgAll=mk("option");cfgAll.value="all";cfgAll.textContent="— Бүх үзүүлэлт —";cfgPlanSel.appendChild(cfgAll);
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);cfgPlanSel.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);cfgPlanSel.appendChild(o);});
   cfgPlanFi.appendChild(cfgPlanSel);cfgPlanFr.appendChild(cfgPlanFi);c1.appendChild(cfgPlanFr);
 
   const il=mk("div");il.style.cssText="max-height:400px;overflow-y:auto";
@@ -5114,7 +5142,7 @@ function buildCfg(c){
     il.innerHTML="";
     const selPlan=document.getElementById("cfgPlan")?.value||"all";
 
-    const filtered=selPlan==="all"?S.inds.map((ind,i)=>({ind,i})):S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>(ind.plans||[]).some(p=>p===selPlan));
+    const filtered=selPlan==="all"?S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>!indOld(ind)):S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>(ind.plans||[]).some(p=>p===selPlan));
     const filtLen=filtered.length;
     filtered.forEach(({ind,i},fi)=>{
     const row=mk("div","urow");
@@ -5138,7 +5166,7 @@ function buildCfg(c){
 
       const f4=mk("div","mfi");f4.innerHTML="<label>Төлөвлөгөөнүүд</label>";
       const sel4=mk("select");sel4.id="ei_p";sel4.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-      S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
+      curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
       f4.appendChild(sel4);
       box.appendChild(f4);
       const br=mk("div","brow");
@@ -5179,7 +5207,7 @@ function buildCfg(c){
   const fi1c=mk("div","fi");fi1c.innerHTML="<label>Хэлбэр</label><select id='niT'><option value='num'>Тоо</option><option value='money'>Мөнгөн дүн</option><option value='pct'>Хувь</option><option value='text'>Текст</option></select>";fr1b.appendChild(fi1c);
   const fi1d=mk("div","fi");fi1d.innerHTML="<label>Төлөвлөгөөнүүд</label>";
   const niPsel=mk("select");niPsel.id="niP";niPsel.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);niPsel.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);niPsel.appendChild(o);});
   fi1d.appendChild(niPsel);fr1b.appendChild(fi1d);
   sub1.appendChild(fr1b);
   const fr1c=mk("div","fr");
@@ -5200,7 +5228,9 @@ function buildCfg(c){
   // Төлөвлөгөөнүүд
   const c2=mk("div","card");
   c2.innerHTML="<h2>📋 Төлөвлөгөөнүүд</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>✅ Идэвхтэй гэж тэмдэглэсэн төлөвлөгөөнүүд нэгжийн мэдээ оруулах хэсэгт харагдана. Давтамжийн сонголтыг өөрчилбөл, тухайн төлөвлөгөөний БҮХ асуулт нэгэн зэрэг тэр давтамж руу шилжинэ.</p><div style='font-size:12px;color:var(--tx2);margin:-4px 0 10px 0;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px'>Мөр бүр: ☑ идэвхжүүлэх · нэр (📄 = үндэслэл хавсаргасан) · давтамж · нэгжээр эсвэл тойргоор авах · 🎯 хамрах нэгжүүд · ✏️ нэр, анхааруулга, үндэслэл засах · 🗑️ устгах</div>";
+  if(!curPlans().length){const em=mk("div","empty");em.textContent="Одоогийн төлөвлөгөө алга. Доороос шинээр нэмэх, эсвэл архивласан төлөвлөгөөг шинэ онд ашиглана уу.";c2.appendChild(em);}
   S.plans.forEach((p,i)=>{
+    if(planOld(p))return;
     const row=mk("div","urow");
     // Checkbox
     const cb=mk("input");cb.type="checkbox";cb.style.cssText="width:18px;height:18px;cursor:pointer;accent-color:var(--bl)";
@@ -5324,7 +5354,7 @@ function buildCfg(c){
     };})(p,i);
     row.appendChild(bRen);
     const bd=mk("button","btn bd_");bd.textContent="🗑️";
-    bd.onclick=(function(idx){return function(){if(confirm("Устгах уу?")){S.plans.splice(idx,1);S.activePlans=S.activePlans.filter(x=>x!==S.plans[idx]);savePlans();saveActivePlans();buildCfg(c);}};})(i);
+    bd.onclick=(function(idx){return function(){if(confirm("Устгах уу?")){const del=S.plans.splice(idx,1)[0];S.activePlans=S.activePlans.filter(x=>x!==del);savePlans();saveActivePlans();buildCfg(c);}};})(i);
     row.appendChild(bd);c2.appendChild(row);
   });
   const sub2=mk("div","sub");sub2.style.marginTop="10px";
@@ -5338,12 +5368,24 @@ function buildCfg(c){
     const p=document.getElementById("nPl").value.trim();if(!p)return;
     const h=document.getElementById("nPlH").value.trim();
     const pf=document.getElementById("nPlF").value;
+    if(S.plans.includes(p))return toast(planOld(p)?"Энэ нэр "+planYr(p)+" оны архивт байна. Нэрийн ард оныг нь бичнэ үү, жишээ нь: "+p+" ("+(planYr(p)+1)+")":"Ийм нэртэй төлөвлөгөө аль хэдийн байна","te");
     S.plans.push(p);
     if(pf){S.planFreqs[p]=pf;await savePlanFreqs();}
     if(h){S.planHints[p]=h;await savePlanHints();}
     savePlans();buildCfg(c);
   };
   sub2.appendChild(b2);c2.appendChild(sub2);
+  [...new Set(S.plans.filter(planOld).map(planYr))].sort((a,b)=>b-a).forEach(y=>{
+    const ps=S.plans.filter(p=>planOld(p)&&planYr(p)===y);
+    const d=mk("details","mdet");d.style.marginTop="14px";
+    d.innerHTML="<summary>"+y+" оны төлөвлөгөө (архивласан)<span class='mmeta'>· "+ps.length+"</span><span class='mchev'>▾</span></summary>";
+    const b=mk("div","mbody");b.innerHTML="<p style='font-size:12.5px;color:var(--tx2);margin-bottom:8px'>Нэгжүүдэд харагдахгүй. Архивын мэдээг уншихад хэрэгтэй тул устгахгүй. Шинэ онд дахин хэрэглэх бол товчийг нь дарна: асуултыг нь хуулж, тусдаа төлөвлөгөө үүсгэнэ.</p>";
+    ps.forEach(p=>{const row=mk("div","urow"),un=mk("span","un");un.textContent=planLabel(p);row.appendChild(un);
+      const n=mk("span","badge boff");n.textContent=S.inds.filter(i=>(i.plans||[]).includes(p)).length+" асуулт";row.appendChild(n);
+      const bt=mk("button","btn bx");bt.textContent=(y+1)+" онд ашиглах";bt.onclick=async()=>{bt.disabled=true;const nm=await planReuse(p,y+1);bt.disabled=false;if(nm){buildCfg(c);toast(SGA_TEST?"Туршилт: жинхэнэ сайтад ингэж харагдана. Хуудсыг шинэчлэхэд алга болно":"«"+nm+"» үүслээ. Нээхдээ урд талын чагтыг нь тавина","ts");}};
+      row.appendChild(bt);b.appendChild(row);});
+    d.appendChild(b);c2.appendChild(d);
+  });
   // Үүсгэх дарааллаар: төлөвлөгөө → үзүүлэлт → хугацаа/сануулга
   SEC.plan.appendChild(collapseCard(c2,true));SEC.plan.appendChild(c1Det);SEC.plan.appendChild(dlDet);
 
@@ -5505,12 +5547,12 @@ async function saveActivePlans(){
   toast("✅ Идэвхтэй төлөвлөгөөнүүд хадгалагдлаа","ts");
 }
 async function savePlans(){
+  if(testBlock())return false;
   try{localStorage.setItem("sga_plans",JSON.stringify(S.plans));}catch{}
-  try{
-    if(testBlock())return;
-    const u=SU+"?action=saveConfig&key=plans&value="+encodeURIComponent(JSON.stringify(S.plans));
-    await fetch(u,{redirect:"follow"});
-  }catch{}
+  // Сайт жагсаалтыг config/plans-аас уншдаг тул шууд тийш нь бичнэ (өмнө нь зөвхөн Apps Script-ээр дамждаг байсан)
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/plans"),S.plans);}catch(e){saveFailMsg(e);return false;}}
+  api("saveConfig",{key:"plans",value:JSON.stringify(S.plans)}).catch(()=>{});
+  return true;
 }
 async function savePlanFreqs(){
   try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}
@@ -5622,7 +5664,7 @@ function buildBulkIndImport(c){
   const fr=mk("div","fr");
   const fp=mk("div","fi");fp.innerHTML="<label>Аль төлөвлөгөөнд</label>";
   const ps=mk("select");ps.style.cssText="width:100%";
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);ps.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);ps.appendChild(o);});
   const oNew=mk("option");oNew.value="__new__";oNew.textContent="➕ Шинэ төлөвлөгөө үүсгэх...";ps.appendChild(oNew);
   fp.appendChild(ps);fr.appendChild(fp);
   const fn=mk("div","fi");fn.style.display="none";fn.innerHTML="<label>Шинэ төлөвлөгөөний нэр</label><input placeholder='жишээ: АД №03'>";fr.appendChild(fn);
