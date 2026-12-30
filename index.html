@@ -732,6 +732,19 @@ function toast(m,c){try{if(c==="te")SND.play("err");}catch{}const t=document.get
 function curYear(){return new Date().getFullYear();}
 function viewYear(){return S.viewYear||curYear();}
 function yrOf(s){const m=/(\d{4})/.exec(String(s||""));return m?+m[1]:null;}
+// Хаасан хугацааны хуулбарын түлхүүр нь «a<цаг>_…». Өнгөрсөн оны хугацааг хожуу хаавал түлхүүрийг нь тэр оных нь төгсгөлд тавина
+function archKey(period){const y=yrOf(period),n=Date.now();return "a"+(y&&y<curYear()?new Date(y+1,0,1).getTime()-1000:n)+"_"+Math.random().toString(36).slice(2,8);}
+// Нэг оны хаасан хугацааны хуулбарыг л татна (бусад он ачаалагдахгүй). 2026 оны эхний бичлэгүүд 0–24 гэсэн дугаартай тул доод хязгааргүй
+const _aYears={};
+async function loadArchYear(y){
+  if(_aYears[y])return;
+  const q=['orderBy="$key"'];if(y>2026)q.push('startAt='+encodeURIComponent('"a'+new Date(y,0,1).getTime()+'"'));
+  q.push('endAt='+encodeURIComponent('"a'+(new Date(y+1,0,1).getTime()-1)+'_\uf8ff"'));
+  let v=await fbRest(window._r(fbDB,"archives").toString(),null,q.join("&"));
+  if(Array.isArray(v))v=Object.fromEntries(v.map((x,i)=>[i,x]).filter(x=>x[1]));
+  v=v||{};S.archives=(S.archives||[]).filter(a=>!(a._k&&v[a._k])).concat(Object.entries(v).filter(([,a])=>a).map(([k,a])=>Object.assign({},a,{_k:k})));
+  _aYears[y]=1;
+}
 function archYear(a){return yrOf(a&&a.period)||yrOf(a&&a.date);}
 function dataYears(){
   const ys=new Set([curYear()]);
@@ -837,7 +850,7 @@ async function yrArchive(y,say){
   say("3/3. Идэвхтэй жагсаалтаас хасаж байна…");
   const off=Object.assign({},S.planDeadlinesOff||{},S.planDeadlines||{}),fin={};
   Object.keys(c.srv).forEach(k=>fin["data/"+k]=null);Object.keys(c.dist).forEach(k=>fin["config/dist/"+k]=null);
-  const mark={ts:Date.now(),n:Object.keys(A||{}).length,dn:Object.values(B||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0)};
+  const mark={ts:Date.now(),n:Object.keys(A||{}).length,dn:Object.values(B||{}).reduce((s,m)=>s+Object.keys(m||{}).length,0),plans:(S.plans||[]).filter(p=>!planYr(p))};
   fin["config/yearArchives/"+y]=mark;fin["activePlans"]=null;fin["config/planDeadlines"]=null;fin["config/planDeadlinesOff"]=Object.keys(off).length?off:null;
   await window._upd(window._r(fbDB),fin); // бүгд нэг дор: эсвэл бүгд хийгдэнэ, эсвэл юу ч өөрчлөгдөхгүй
   S.activePlans=[];S.planDeadlines={};S.planDeadlinesOff=off;
@@ -846,25 +859,14 @@ async function yrArchive(y,say){
   const left=await yrCollect(y);
   say(y+" он архивлагдлаа: "+mark.n+" мэдээ, "+mark.dn+" тойргийн бичлэг. Идэвхтэй жагсаалтад үлдсэн: "+left.n+".");return true;
 }
-function yrCard(c){
-  const ys=[...new Set(S.data.filter(e=>e&&!_yrObjs.has(e)).map(e=>yrOf(e.period)).filter(Boolean))].sort((a,b)=>b-a);
-  Object.entries(S.yrArch||{}).sort((a,b)=>b[0]-a[0]).forEach(([y,m])=>{
-    const card=mk("div","card");card.innerHTML="<h2>"+y+" оны бүрэн архив</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>"+m.n+" мэдээ, "+m.dn+" тойргийн бичлэг. Сайт нээхэд ачаалагдахгүй, зөвхөн энд нээхэд уншина.</p>";
-    const b=mk("button","btn bx");b.disabled=!!_yrLoaded[y];b.textContent=_yrLoaded[y]?"Нээлттэй: «Нэгдсэн дүн» хэсэгт харагдана":"Нээх";
-    b.onclick=async()=>{b.disabled=true;b.textContent="Ачаалж байна…";if(await yrOpen(+y))toast(y+" оны мэдээ «Нэгдсэн дүн» хэсэгт харагдана","ts");renderTab("archive");};
-    card.appendChild(b);c.appendChild(card);
-  });
-  ys.forEach(y=>{
-    const n=S.data.filter(e=>e&&!_yrObjs.has(e)&&yrOf(e.period)===y).length;
-    const card=mk("div","card");card.innerHTML="<h2>"+y+" оныг архивлах</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>Идэвхтэй жагсаалтад "+n+" мэдээ байна. Бүгдийг архивт хуулж, нэг бүрчлэн тулгасны дараа л жагсаалтаас хасна.</p>";
-    const b=mk("button","btn bp");b.textContent=y+" оны бүх мэдээг архивлах";const st=mk("div");st.style.cssText="font-size:13px;margin-top:10px;font-weight:600";st.setAttribute("role","status");
-    b.onclick=async()=>{b.disabled=true;let ok=false,last="";const t0=Date.now();
-      const paint=()=>{const n=Math.round((Date.now()-t0)/1000);st.textContent=last+(/…$/.test(last)&&n>1?" ("+n+" секунд)":"")+(/…$/.test(last)&&n>90?" Удааширч байна, интернэт холболтоо шалгана уу.":"");};
-      const say=t=>{last=t;paint();},tick=setInterval(paint,1000);
-      try{ok=await yrArchive(y,say);}catch(e){console.error("[SGA] year archive",e);say("Амжилтгүй боллоо. Дахин оролдоно уу.");}
-      clearInterval(tick);b.disabled=false;if(ok){renderTab("archive");const n2=mk("div","card");n2.style.fontWeight="600";n2.textContent=last;const mc=document.getElementById("MC");mc.insertBefore(n2,mc.firstChild);}};
-    card.appendChild(b);card.appendChild(st);c.appendChild(card);
-  });
+function yrArchBtn(y,host){
+  const b=mk("button","btn bp");b.textContent=y+" оны бүх мэдээг архивлах";const st=mk("div");st.style.cssText="font-size:13px;margin-top:10px;font-weight:600";st.setAttribute("role","status");
+  b.onclick=async()=>{b.disabled=true;let ok=false,last="";const t0=Date.now();
+    const paint=()=>{const n=Math.round((Date.now()-t0)/1000);st.textContent=last+(/…$/.test(last)&&n>1?" ("+n+" секунд)":"")+(/…$/.test(last)&&n>90?" Удааширч байна, интернэт холболтоо шалгана уу.":"");};
+    const say=t=>{last=t;paint();},tick=setInterval(paint,1000);
+    try{ok=await yrArchive(y,say);}catch(e){console.error("[SGA] year archive",e);say("Амжилтгүй боллоо. Дахин оролдоно уу.");}
+    clearInterval(tick);b.disabled=false;if(ok){S._aMsg=last;if(S.tab==="archive")renderTab("archive");}};
+  host.appendChild(b);host.appendChild(st);
 }
 
 // ===== API =====
@@ -1547,7 +1549,7 @@ async function tCalendar(c){
 }
 function calForm(it){
   const ov=mk("div","modal-overlay");const bx=mk("div","modal-box");bx.style.width="480px";ov.appendChild(bx);
-  const plans=S.plans||[];
+  const plans=curPlans().concat(it&&it.plan&&planOld(it.plan)?[it.plan]:[]);
   bx.innerHTML="<h3>"+(it?"✏️ Хуваарь засах":"➕ Хүргүүлэх хугацаа нэмэх")+"</h3>"
     +"<div class='mfi'><label>Төлөвлөгөө</label><select id='cfP'>"+plans.map(p=>"<option"+(it&&it.plan===p?" selected":"")+">"+esc(p)+"</option>").join("")+"</select></div>"
     +"<div class='mfi'><label>Хугацаа (тайлант үе)</label><select id='cfR'></select></div>"
@@ -1704,8 +1706,8 @@ async function doArchiveSnapshot(freq,period,plan,name,aggregateAll,silent){
     units.forEach(u=>{const e=unitMap[u.code];if(e)dataSnap[u.code]={name:u.name,values:e.values||{}};});
   }
   const entry=cleanForDB({type:"data",name,freq,freqLabel,plan,period,date:new Date().toLocaleString("mn-MN"),author:S.user?.name||"admin",inds:indSnap,data:dataSnap});
-  const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
-  S.archives.push(entry);
+  const key=archKey(period);
+  S.archives.push(Object.assign({},entry,{_k:key}));
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);if(!silent)toast("❌ «"+plan+"» архив серверт хадгалагдсангүй — интернэтээ шалгаад дахин оролдоно уу","te");return false;}}
   return true;
 }
@@ -1714,16 +1716,18 @@ let _archRepairDone=false;
 async function repairMissingArchives(){
   if(_archRepairDone||!S.user||!S.user.isAdmin||SGA_TEST)return;
   _archRepairDone=true;
-  const has=(pl,per)=>S.archives.some(a=>a.plan===pl&&a.period===per);
-  const seen=new Set();const todo=[];
+  const seen=new Set();let todo=[];
   S.lockedPeriods.forEach(lp=>{
-    if(!lp.plan||!lp.period||!S.plans.includes(lp.plan))return;
-    const k=lp.plan+"|"+lp.period;if(seen.has(k)||has(lp.plan,lp.period))return;seen.add(k);
+    if(!lp.plan||!lp.period||!S.plans.includes(lp.plan)||(S.yrArch||{})[yrOf(lp.period)])return;
+    const k=lp.plan+"|"+lp.period;if(seen.has(k))return;seen.add(k);
     // 7 хоногийн хуучин хаалтыг (өдрөөр тэмдэглэгдсэн) өнөөдрийн цонхоор зөв сэргээх боломжгүй тул алгасна
     if(lp.freq==="week")return;
     if(!S.data.some(d=>d.freq===lp.freq&&d.period===lp.period))return;
     todo.push(lp);
   });
+  if(!todo.length)return;
+  try{for(const y of new Set(todo.map(l=>yrOf(l.period)).filter(Boolean)))await loadArchYear(y);}catch(e){_archRepairDone=false;return;} // байгаа эсэхийг мэдэхгүй бол давхардуулж бичихгүй
+  todo=todo.filter(lp=>!S.archives.some(a=>a.plan===lp.plan&&a.period===lp.period));
   if(!todo.length)return;
   let ok=0;
   for(const lp of todo){if(await doArchiveSnapshot(lp.freq,lp.period,lp.plan,lp.period+" — "+lp.plan,true,true))ok++;}
@@ -1829,6 +1833,35 @@ function planFreq(pl){if(S.planFreqs&&S.planFreqs[pl])return S.planFreqs[pl];con
 // Төлөвлөгөөний нэрийг харуулахад: сан дахь түлхүүр (хуучин нэр) өөрчлөгдөхгүй, зөвхөн харагдах бичгийг засна
 function planLabel(p){return String(p).replace("Харааа","Хараа");}
 const UNUSED_PLANS=["ЗГ 2024-2028","2026-2030"];
+// ===== Архивласан оны төлөвлөгөө =====
+// Төлөвлөгөөний нэр, асуулт нь архивын мэдээг уншихад хэрэгтэй тул устгахгүй, харин одоогийн жагсаалтаас салгана.
+// Тэмдэглэгээнд нэрс байхгүй бол (анхны 2026 оны архив) тухайн онд хаагдсан хугацаанаас нь танина.
+function planYr(p){for(const [y,m] of Object.entries(S.yrArch||{})){if(m&&(m.plans?m.plans.includes(p):(S.lockedPeriods||[]).some(l=>l&&l.plan===p&&yrOf(l.period)===+y)))return +y;}return null;}
+function planOld(p){return !!planYr(p)&&!(S.activePlans||[]).includes(p);}
+function curPlans(){return (S.plans||[]).filter(p=>!planOld(p));}
+// Сонгосон онд харагдах төлөвлөгөө: архивласан он бол тэр онынх, бусад үед одоогийнх
+function yearPlans(){const y=viewYear();return (S.yrArch||{})[y]?(S.plans||[]).filter(p=>planYr(p)===y||(S.activePlans||[]).includes(p)):curPlans();}
+function indYr(i){const ps=(i&&i.plans)||[];if(!ps.length)return true;const a=yearPlans();return ps.some(p=>a.includes(p));}
+function indOld(i){const ps=((i&&i.plans)||[]).filter(p=>(S.plans||[]).includes(p));return ps.length>0&&ps.every(planOld);}
+// Өмнөх оны төлөвлөгөөг шинэ онд ашиглах: асуултыг нь шинэ дугаартай хуулж, тусдаа төлөвлөгөө үүсгэнэ (архив хөндөгдөхгүй)
+function planNext(p,ny){return p.replace(/ \(20\d\d\)$/,"")+" ("+ny+")";}
+async function planReuse(p,ny){
+  const nm=planNext(p,ny);
+  if(S.plans.includes(nm)){toast("«"+nm+"» аль хэдийн байна","te");return false;}
+  const src=S.inds.filter(i=>(i.plans||[]).includes(p));
+  if(!confirm("«"+nm+"» нэртэй шинэ төлөвлөгөө үүсгэж, "+src.length+" асуултыг хуулах уу?\n\n"+planYr(p)+" оных архивт хэвээрээ үлдэнэ. Шинэ төлөвлөгөөг чагталтал нэгжүүдэд харагдахгүй."))return false;
+  const t0=Date.now();
+  S.plans.push(nm);
+  src.forEach((i,k)=>S.inds.push(Object.assign({},i,{id:"i"+(t0+k),plans:[nm]})));
+  if(S.planFreqs[p])S.planFreqs[nm]=S.planFreqs[p];
+  if(S.planHints[p])S.planHints[nm]=S.planHints[p];
+  if(S.planModes[p])S.planModes[nm]=Object.assign({},S.planModes[p]);
+  if(planTarget(p)){S.planTargets=S.planTargets||{};S.planTargets[nm]=planTarget(p).slice();}
+  if(!await savePlans()&&!SGA_TEST){S.plans=S.plans.filter(x=>x!==nm);S.inds=S.inds.filter(i=>!(i.plans||[]).includes(nm));return false;} // туршилтад зөвхөн дэлгэцэд харуулна
+  await saveInds();await savePlanFreqs();await savePlanHints();await savePlanModes();
+  try{await savePlanTargets();}catch(e){saveFailMsg(e);}
+  return nm;
+}
 function fillLanding(){
   try{
     // Нэвтрээгүй, анх нээж буй хүнд ашиглагдахгүй туршилтын төлөвлөгөөнүүдийг харуулахгүй
@@ -2991,7 +3024,7 @@ function tSummary(c){
   const fi3=mk("div","fi");fi3.innerHTML="<label>Шүүлт — Төлөвлөгөө / АД</label>";
   const s3=mk("select");s3.id="sPl";
   const o0=mk("option");o0.value="all";o0.textContent="— Бүх үзүүлэлт —";s3.appendChild(o0);
-  S.plans.filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s3.appendChild(o);});
+  yearPlans().filter(p=>!S.planFreqs[p]||S.planFreqs[p]===sFreq).forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);s3.appendChild(o);});
   s3.onchange=lSum;fi3.appendChild(s3);fr2.appendChild(fi3);
   const fi4=mk("div","fi");fi4.innerHTML="<label>Бүлэг</label>";
   const s4=mk("select");s4.id="sGrp";
@@ -3024,7 +3057,7 @@ function lSum(){
     else selPeriods=sps.filter(p=>p===from||p===to);
   } else if(from){selPeriods=[from];}
   else if(to){selPeriods=[to];}
-  let inds=S.inds.filter(i=>i.freq===sFreq);
+  let inds=S.inds.filter(i=>i.freq===sFreq&&indYr(i));
   if(plan!=="all")inds=inds.filter(i=>i.plans&&i.plans.some(pl=>pl&&pl.trim()===plan.trim()));
   // Period бүрт нэгж тус бүрийн хамгийн сүүлийн оруулгыг авна (unit+period pair)
   const entries=S.data.filter(d=>selPeriods.includes(d.period)&&d.freq===sFreq);
@@ -3618,7 +3651,7 @@ function summarySel(){
   if(from&&to){const fi=sps.indexOf(from),ti=sps.indexOf(to);if(fi>=0&&ti>=0)sel=sps.slice(Math.min(fi,ti),Math.max(fi,ti)+1);else sel=sps.filter(p=>p===from||p===to);}
   else if(from)sel=[from];else if(to)sel=[to];
   if(!sel.length){toast("Хугацаа сонгоно уу","te");return null;}
-  let inds=S.inds.filter(i=>i.freq===freq);
+  let inds=S.inds.filter(i=>i.freq===freq&&indYr(i));
   if(planF!=="all")inds=inds.filter(i=>i.plans&&i.plans.some(pl=>pl&&pl.trim()===planF.trim()));
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
   const entries=S.data.filter(d=>sel.includes(d.period)&&d.freq===freq);
@@ -3685,8 +3718,8 @@ async function archivePeriod(freq,period,freqLabel,customName){
   const indSnap=S.inds.filter(i=>i.freq===freq).map(i=>({id:i.id,name:i.name,plans:i.plans,subgroup:i.subgroup,type:i.type}));
   const dataSnap={};units.forEach(u=>{if(unitMap[u.code])dataSnap[u.code]={name:u.name,values:unitMap[u.code].values||{}};});
   const entry=cleanForDB({type:'data',name,freq,freqLabel,period,date:new Date().toLocaleString('mn-MN'),author:S.user?.name||'admin',inds:indSnap,data:dataSnap});
-  const key="a"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
-  S.archives.push(entry);
+  const key=archKey(period);
+  S.archives.push(Object.assign({},entry,{_k:key}));
   if(fbDB&&window._set){try{await window._set(window._r(fbDB,"archives/"+key),entry);}catch(e){console.warn("[SGA] Archive Firebase FAIL:",e);}}
   toast("📁 '"+name+"' архивлагдлаа","ts");
 }
@@ -3695,7 +3728,7 @@ function tAI(c){
   const card=mk("div","card");card.innerHTML="<h2>✨ AI Тайлан</h2>";
   const fr=mk("div","fr");
   const fi1=mk("div","fi");fi1.innerHTML="<label>Төлөвлөгөө / Албан даалгавар</label>";
-  const s1=mk("select");s1.id="aP";S.plans.forEach(p=>{const o=mk("option");o.textContent=p;s1.appendChild(o);});fi1.appendChild(s1);fr.appendChild(fi1);
+  const s1=mk("select");s1.id="aP";yearPlans().forEach(p=>{const o=mk("option");o.textContent=p;s1.appendChild(o);});fi1.appendChild(s1);fr.appendChild(fi1);
 
   const fi2=mk("div","fi");fi2.innerHTML="<label>Тайлант хугацаа</label><input id='aPer' value='"+P.q[0]+"'>";fr.appendChild(fi2);
   card.appendChild(fr);
@@ -4658,40 +4691,39 @@ function sv2UnitBanner(card){
     bn.appendChild(br);card.appendChild(bn);
   });
 }
-// «📁 Архив» таб: хаагдсан яаралтай болон улирлын судалгаа
-function sv2ArchiveCard(c){
-  const card=mk("div","card");card.innerHTML="<h2>📋 Хаагдсан судалгаа</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:10px'>Хаасан яаралтай болон улирлын Excel судалгаа энд хадгалагдана. Дахин татах, асуултыг нь дахин ашиглах боломжтой.</p>";
-  const body=mk("div");card.appendChild(body);c.appendChild(card);
-  const draw=arch=>{
-    body.innerHTML="";
-    const items=[];
-    Object.values(arch||{}).forEach(a=>{if(a&&a.survey)items.push({k:"u",t:a.survey.title,at:a.closedAt||"",ts:a.closedTs||(+String(a.survey.id||"").replace(/\D/g,"")||0),a});});
-    Object.values(sv2().rounds).filter(r=>r.status==="closed").forEach(r=>items.push({k:"x",t:r.title,at:r.closedAt||"",ts:r.closedTs||(+String(r.id).replace(/\D/g,"")||0),r}));
-    if(!items.length){body.innerHTML="<div class='empty'>Хаагдсан судалгаа алга</div>";return;}
-    items.sort((x,y)=>y.ts-x.ts);
-    items.forEach(it=>{
-      const row=mk("div");row.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid "+(it.k==="x"?"#C3CDDF":"#DFCD9B")+";background:var(--bg3);border-radius:6px;margin-bottom:6px";
-      const l=mk("div");l.style.cssText="flex:1;min-width:220px;font-size:13px";
-      if(it.k==="u"){
-        const sv=it.a.survey,resp=it.a.responses||{},units=svUnits(sv);const n=units.filter(u=>resp[u.code]).length;
-        l.innerHTML="🚨 <b>"+esc(sv.title)+"</b><div style='font-size:11px;color:var(--tx3)'>Хаасан: "+esc(it.at)+" · "+n+"/"+units.length+" нэгж хариулсан · "+(sv.questions||[]).length+" асуулт</div>";
-        row.appendChild(l);
-        const b1=mk("button","btn bx");b1.textContent="📊 Excel";b1.onclick=()=>svSumExcel(sv,resp,units);row.appendChild(b1);
-        const b2=mk("button","btn bx");b2.textContent="♻️ Дахин ашиглах";b2.title="Асуултуудыг шинэ судалгаанд хуулна";
-        b2.onclick=()=>{S._svPrefill={title:sv.title,questions:sv.questions||[],units:sv.units||null};S._svMode="urgent";renderTab("survey");};row.appendChild(b2);
-      }else{
-        l.innerHTML="📅 <b>"+esc(it.r.title)+"</b><div style='font-size:11px;color:var(--tx3)'>Хаасан: "+esc(it.at)+" · 🎯 "+esc(targetLabel(it.r.units))+"</div>";
-        row.appendChild(l);
-        const b1=mk("button","btn bx");b1.textContent="📊 Нэгтгэл";b1.onclick=()=>sv2MergeDownload(it.r);row.appendChild(b1);
-        const b2=mk("button","btn bx");b2.textContent="📦 ZIP";b2.onclick=()=>sv2Zip(it.r);row.appendChild(b2);
-        const b3=mk("button","btn bx");b3.textContent="↩️ Дахин нээх";b3.onclick=async()=>{if(Object.values(sv2().rounds).some(r=>r.status==="open")){toast("⚠️ Өөр улирлын судалгаа нээлттэй байна — эхлээд түүнийг хаана уу","te");return;}if(!confirm("«"+it.r.title+"» судалгааг дахин нээх үү?"))return;it.r.status="open";delete it.r.closedAt;if(await sv2Save()){S._svMode="xls";renderTab("survey");}else it.r.status="closed";};row.appendChild(b3);
-      }
-      body.appendChild(row);
-    });
-  };
-  if(S._svArch){draw(S._svArch);return;}
-  body.innerHTML="<div class='empty'>⏳ Ачаалж байна...</div>";
-  (async()=>{let a={};if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"survey/archive"));a=s&&s.exists&&s.exists()?s.val()||{}:{};}catch{}}S._svArch=Object.assign(a,S._svArchLocal||{});draw(S._svArch);})();
+// «📁 Архив» таб: тухайн онд хаагдсан яаралтай болон улирлын судалгаа
+async function svArchLoad(){
+  if(S._svArch)return;
+  const s=fbDB&&window._get?await window._get(window._r(fbDB,"survey/archive")):null;
+  S._svArch=Object.assign((s&&s.exists&&s.exists()&&s.val())||{},S._svArchLocal||{});
+}
+function svArchItems(y){
+  const items=[],yo=it=>yrOf(it.at)||(it.ts>1.6e12?new Date(it.ts).getFullYear():curYear());
+  Object.values(S._svArch||{}).forEach(a=>{if(a&&a.survey)items.push({k:"u",t:a.survey.title,at:a.closedAt||"",ts:a.closedTs||(+String(a.survey.id||"").replace(/\D/g,"")||0),a});});
+  Object.values(sv2().rounds).filter(r=>r.status==="closed").forEach(r=>items.push({k:"x",t:r.title,at:r.closedAt||"",ts:r.closedTs||(+String(r.id).replace(/\D/g,"")||0),r}));
+  return items.filter(it=>yo(it)===y);
+}
+function svArchDraw(body,items){
+  items.sort((x,y)=>y.ts-x.ts);
+  items.forEach(it=>{
+    const row=mk("div");row.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid "+(it.k==="x"?"#C3CDDF":"#DFCD9B")+";background:var(--bg3);border-radius:6px;margin-bottom:6px";
+    const l=mk("div");l.style.cssText="flex:1;min-width:220px;font-size:13px";
+    if(it.k==="u"){
+      const sv=it.a.survey,resp=it.a.responses||{},units=svUnits(sv);const n=units.filter(u=>resp[u.code]).length;
+      l.innerHTML="🚨 <b>"+esc(sv.title)+"</b><div style='font-size:11px;color:var(--tx3)'>Хаасан: "+esc(it.at)+" · "+n+"/"+units.length+" нэгж хариулсан · "+(sv.questions||[]).length+" асуулт</div>";
+      row.appendChild(l);
+      const b1=mk("button","btn bx");b1.textContent="📊 Excel";b1.onclick=()=>svSumExcel(sv,resp,units);row.appendChild(b1);
+      const b2=mk("button","btn bx");b2.textContent="♻️ Дахин ашиглах";b2.title="Асуултуудыг шинэ судалгаанд хуулна";
+      b2.onclick=()=>{S._svPrefill={title:sv.title,questions:sv.questions||[],units:sv.units||null};S._svMode="urgent";renderTab("survey");};row.appendChild(b2);
+    }else{
+      l.innerHTML="📅 <b>"+esc(it.r.title)+"</b><div style='font-size:11px;color:var(--tx3)'>Хаасан: "+esc(it.at)+" · 🎯 "+esc(targetLabel(it.r.units))+"</div>";
+      row.appendChild(l);
+      const b1=mk("button","btn bx");b1.textContent="📊 Нэгтгэл";b1.onclick=()=>sv2MergeDownload(it.r);row.appendChild(b1);
+      const b2=mk("button","btn bx");b2.textContent="📦 ZIP";b2.onclick=()=>sv2Zip(it.r);row.appendChild(b2);
+      const b3=mk("button","btn bx");b3.textContent="↩️ Дахин нээх";b3.onclick=async()=>{if(Object.values(sv2().rounds).some(r=>r.status==="open")){toast("⚠️ Өөр улирлын судалгаа нээлттэй байна — эхлээд түүнийг хаана уу","te");return;}if(!confirm("«"+it.r.title+"» судалгааг дахин нээх үү?"))return;it.r.status="open";delete it.r.closedAt;if(await sv2Save()){S._svMode="xls";renderTab("survey");}else it.r.status="closed";};row.appendChild(b3);
+    }
+    body.appendChild(row);
+  });
 }
 
 // ===== ARCHIVE =====
@@ -4710,7 +4742,7 @@ function buildLockCard(c){
   setTimeout(()=>{
     const plSel=document.getElementById("lockPlan"),fsel=document.getElementById("lockFreq"),info=document.getElementById("lockInfo");
     if(!plSel||!fsel||!info)return;
-    const lockable=S.plans.filter(p=>!getPlanLock(p));
+    const lockable=curPlans().filter(p=>!getPlanLock(p));
     if(!lockable.length){plSel.innerHTML="<option value=''>— Бүх төлөвлөгөө хаагдсан —</option>";info.textContent="";return;}
     lockable.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);plSel.appendChild(o);});
     function fillLockInfo(){
@@ -4739,18 +4771,35 @@ function buildLockCard(c){
   },50);
   c.appendChild(lockCard);
 }
+// Он бүр тусдаа, хамгийн сүүлийн он дээрээ. Тухайн оныг нээхэд л түүний мэдээг сервэрээс уншина.
+function archYears(){
+  const ys=new Set(Object.keys(S.yrArch||{}).map(Number));
+  (S.data||[]).forEach(e=>{const y=yrOf(e&&e.period);if(y)ys.add(y);});
+  (S.lockedPeriods||[]).forEach(l=>{const y=l&&l.plan&&yrOf(l.period);if(y)ys.add(y);});
+  (S.archives||[]).forEach(a=>{const y=archYear(a);if(y)ys.add(y);});
+  return [...ys].filter(y=>y>=2020&&y<=curYear()+1).sort((a,b)=>b-a);
+}
 function tArchive(c){
-  if(!S._archOk){
-    c.innerHTML="<div class='card'><div class='empty'>Архивыг ачаалж байна…</div></div>";
-    window._get(window._r(fbDB,"archives")).then(s=>{S.archives=Object.values((s&&s.exists&&s.exists()&&s.val())||{});S._archOk=true;if(S.tab==="archive")renderTab("archive");})
-      .catch(e=>{if(S.tab==="archive")c.innerHTML="<div class='card'><div class='empty'>Архивыг ачаалж чадсангүй. Интернэтээ шалгаад дахин нээнэ үү.</div></div>";});
-    return;
-  }
-  yrCard(c);
+  S._aOpen=S._aOpen||{};
+  if(S._aMsg){const m=mk("div","card");m.style.fontWeight="600";m.setAttribute("role","status");m.textContent=S._aMsg;S._aMsg="";c.appendChild(m);}
+  const card=mk("div","card");card.innerHTML="<h2>📁 Архив</h2><p style='font-size:13px;color:var(--tx2);margin-bottom:12px'>Он бүр тусдаа. Оны нэр дээр дарахад тухайн оны төлөвлөгөө, мэдээ нээгдэнэ.</p>";
+  const ys=archYears();
+  if(!ys.length){const e=mk("div","empty");e.textContent="Архив хоосон байна";card.appendChild(e);}
+  ys.forEach(y=>{
+    const m=(S.yrArch||{})[y],n=S.data.filter(e=>e&&!_yrObjs.has(e)&&yrOf(e.period)===y).length;
+    const d=mk("details","mdet");d.dataset.y=y;
+    d.innerHTML="<summary>"+y+" он<span class='mmeta'>· "+(m?m.n+" мэдээ, архивласан":n?n+" мэдээ, архивлаагүй":"хаасан хугацаа")+"</span><span class='mchev'>▾</span></summary>";
+    const b=mk("div","mbody");d.appendChild(b);
+    d.ontoggle=()=>{S._aOpen[y]=d.open;if(d.open&&!b.firstChild)archYearBody(y,b);};
+    if(S._aOpen[y])d.open=true;
+    card.appendChild(d);
+  });
+  c.appendChild(card);
   repairMissingArchives();
+  if(!curPlans().length)return; // хаах, нээх төлөвлөгөө алга
   buildLockCard(c);
   // ===== ОДООГИЙН ХААЛТТАЙ ТӨЛӨВЛӨГӨӨНҮҮД (Нэгдсэн дүн-ээс шилжсэн) =====
-  const locks=S.lockedPeriods.filter(lp=>lp.active);
+  const locks=S.lockedPeriods.filter(lp=>lp.active&&!planOld(lp.plan));
   if(locks.length){
     const lockCard=mk("div","card");
     lockCard.innerHTML="<h2>🔒 Одоо хаалттай төлөвлөгөөнүүд</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Дахин нээж, шинэ мэдээ авахыг зөвшөөрөх бол доорх \u201cНээх\u201d товч дарна уу.</p>";
@@ -4764,30 +4813,51 @@ function tArchive(c){
     });
     lockCard.appendChild(lockList);c.appendChild(lockCard);
   }
-  const card=mk("div","card");card.innerHTML="<h2>📁 Архив</h2>";
-  const fi=mk("div","fi fr one");fi.style.marginBottom="12px";fi.innerHTML="<label>Хайх</label>";
-  const inp=mk("input");inp.placeholder="Хугацаа, төлөвлөгөө...";
-  const archEl=mk("div");
-  inp.oninput=()=>renderArchList(archEl,S.archives.filter(a=>archYear(a)===viewYear()&&(a.plan+a.period+a.date).toLowerCase().includes(inp.value.toLowerCase())));
-  fi.appendChild(inp);card.appendChild(fi);card.appendChild(archEl);c.appendChild(card);renderArchList(archEl,S.archives.filter(a=>archYear(a)===viewYear()));
-  // ===== ЖИЛИЙН БҮРТГЭЛ — төлөвлөгөө бүрийг нэгж тус бүр архивласан хугацаа тутамд илгээсэн эсэхийг +/− тэмдгээр харуулна =====
-  const trackCard=mk("div","card");trackCard.innerHTML="<h2>📊 Жилийн бүртгэл — Илгээсэн эсэх</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>Архивласан хугацаа тус бүрт аль нэгж илгээсэн (+) эсвэл илгээгээгүй (−) байгааг харуулна. Зөвхөн 🔒 хаагдсан (архивласан) хугацаанууд орно.</p>";
-  const plansWithArchives=[...new Set(S.archives.filter(a=>archYear(a)===viewYear()&&a.plan&&a.plan!=="__all__").map(a=>a.plan))];
-  const tfi=mk("div","fi");tfi.innerHTML="<label>Төлөвлөгөө</label>";
-  const planSel=mk("select");planSel.id="trackPlan";
-  plansWithArchives.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);planSel.appendChild(o);});
-  tfi.appendChild(planSel);trackCard.appendChild(tfi);
-  const trackRes=mk("div");trackRes.id="trackRes";trackRes.style.marginTop="12px";trackCard.appendChild(trackRes);
-  planSel.onchange=()=>renderTrackMatrix(planSel.value);
-  c.appendChild(trackCard);
-  if(plansWithArchives.length)renderTrackMatrix(planSel.value);
-  else trackRes.innerHTML="<div class='empty'>Архивласан мэдээ алга — Нэгдсэн дүн дээр 🔒 хаахад автоматаар нэмэгдэнэ</div>";
-  sv2ArchiveCard(c);
 }
-function renderTrackMatrix(plan){
-  const el=document.getElementById("trackRes");if(!el)return;
+async function archYearBody(y,b){
+  b.innerHTML="<div class='empty'>Ачаалж байна…</div>";
+  try{await Promise.all([loadArchYear(y),svArchLoad()]);}
+  catch(e){console.error("[SGA] archive year",e);b.innerHTML="<div class='empty'>"+y+" оны архивыг ачаалж чадсангүй. Интернэтээ шалгана уу.</div>";
+    const rt=mk("button","btn bx");rt.textContent="Дахин оролдох";rt.onclick=()=>archYearBody(y,b);b.appendChild(rt);return;}
+  b.innerHTML="";
+  const m=(S.yrArch||{})[y],n=S.data.filter(e=>e&&!_yrObjs.has(e)&&yrOf(e.period)===y).length;
+  const h=t=>{const x=mk("h3");x.style.cssText="font-size:14px;margin:18px 0 8px";x.textContent=t;b.appendChild(x);};
+  const info=t=>{const x=mk("p");x.style.cssText="font-size:13px;color:var(--tx2);margin-bottom:10px";x.textContent=t;b.appendChild(x);};
+  if(m){
+    info(m.n+" мэдээ, "+m.dn+" тойргийн бичлэг хадгалагдсан.");
+    const bv=mk("button","btn bp");bv.textContent=y+" оны нэгдсэн дүнг харах";
+    bv.onclick=async()=>{bv.disabled=true;bv.textContent="Ачаалж байна…";if(await yrOpen(y)){S.viewYear=y===curYear()?null:y;yearSelector();renderTab("summary");}else{bv.disabled=false;bv.textContent=y+" оны нэгдсэн дүнг харах";}};
+    b.appendChild(bv);
+  }
+  if(n){info((m?"Архивласнаас хойш нэмэгдсэн ":"Идэвхтэй жагсаалтад ")+n+" мэдээ байна. Он дууссаны дараа архивлана: бүгдийг хуулж, нэг бүрчлэн тулгасны дараа л жагсаалтаас хасна.");yrArchBtn(y,b);}
+  // Төлөвлөгөө бүр: асуулт, хаасан хугацааны хуулбар, шинэ онд ашиглах
+  h("Төлөвлөгөө");
+  const inp=mk("input");inp.placeholder="Төлөвлөгөө, хугацаагаар хайх";inp.setAttribute("aria-label",y+" оны архиваас хайх");inp.style.cssText="width:100%;margin-bottom:10px";
+  const fi=mk("div","fi");fi.appendChild(inp);b.appendChild(fi);
+  const le=mk("div");b.appendChild(le);
+  const arch=S.archives.filter(a=>archYear(a)===y),own=S.plans.filter(p=>planYr(p)===y);
+  const paint=()=>{const q=inp.value.trim().toLowerCase();
+    renderArchList(le,arch.filter(a=>!q||(a.plan+" "+a.period+" "+a.date).toLowerCase().includes(q)),{y,plans:own.filter(p=>!q||p.toLowerCase().includes(q)),q});};
+  inp.oninput=paint;paint();
+  // Жилийн бүртгэл — төлөвлөгөө бүрийг нэгж тус бүр хаасан хугацаа тутамд илгээсэн эсэх
+  const tp=[...new Set(arch.filter(a=>a.plan&&a.plan!=="__all__").map(a=>a.plan))];
+  if(tp.length){
+    const d=mk("details","mdet");d.style.marginTop="14px";d.innerHTML="<summary>Илгээсэн эсэхийн бүртгэл<span class='mchev'>▾</span></summary>";
+    const tb=mk("div","mbody");tb.innerHTML="<p style='font-size:12.5px;color:var(--tx2);margin-bottom:10px'>Хаасан хугацаа бүрт нэгж илгээсэн (+), илгээгээгүй (−) эсэх.</p>";
+    const tfi=mk("div","fi");tfi.innerHTML="<label>Төлөвлөгөө</label>";const sel=mk("select");tp.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);sel.appendChild(o);});
+    const res=mk("div");res.style.marginTop="12px";tfi.appendChild(sel);tb.appendChild(tfi);tb.appendChild(res);d.appendChild(tb);
+    sel.onchange=()=>renderTrackMatrix(sel.value,res,y);d.ontoggle=()=>{if(d.open&&!res.firstChild)sel.onchange();};
+    b.appendChild(d);
+  }
+  const sv=svArchItems(y);
+  if(sv.length){
+    const d=mk("details","mdet");d.style.marginTop=tp.length?"0":"14px";d.innerHTML="<summary>Хаагдсан судалгаа<span class='mmeta'>· "+sv.length+"</span><span class='mchev'>▾</span></summary>";
+    const sb=mk("div","mbody");svArchDraw(sb,sv);d.appendChild(sb);b.appendChild(d);
+  }
+}
+function renderTrackMatrix(plan,el,y){
   if(!plan){el.innerHTML="<div class='empty'>Архивласан мэдээ алга</div>";return;}
-  const archs=S.archives.filter(a=>a.plan===plan&&archYear(a)===viewYear()).sort((a,b)=>a.date>b.date?1:-1);
+  const archs=S.archives.filter(a=>a.plan===plan&&archYear(a)===y).sort((a,b)=>a.date>b.date?1:-1);
   if(!archs.length){el.innerHTML="<div class='empty'>Энэ төлөвлөгөөнд архивласан мэдээ алга</div>";return;}
   const units=S.units.filter(u=>!u.isAdmin&&!u.disabled);
   const hasFor=(a,ucode)=>{const ud=a.data&&a.data[ucode];return !!(ud&&ud.values&&Object.values(ud.values).some(v=>v!==undefined&&v!==null&&v!==""));};
@@ -4856,8 +4926,8 @@ async function exportPlanArchives(plan,list){
   });
   XLSX.writeFile(wb,"Архив_"+String(plan).replace(/[\\\/\?\*\[\]:]/g," ")+".xlsx");
 }
-function renderArchList(el,items){
-  el.innerHTML="";if(!items.length){el.innerHTML="<div class='empty'>Архив хоосон байна</div>";return;}
+function renderArchList(el,items,o){
+  el.innerHTML="";const own=o.plans;if(!items.length&&!own.length){el.innerHTML="<div class='empty'>"+(o.q?"Хайлтад тохирох зүйл олдсонгүй":"Хаасан хугацаа алга")+"</div>";return;}
   // Төлөвлөгөөгөөр багцлана — нэг төлөвлөгөө дотор олон огноо байвал жагсаалт хэт урт болохоос сэргийлнэ
   const groups={};const order=[];
   items.slice().reverse().forEach(a=>{
@@ -4865,6 +4935,9 @@ function renderArchList(el,items){
     if(!groups[key]){groups[key]=[];order.push(key);}
     groups[key].push(a);
   });
+  order.sort((a,b)=>{const i=S.plans.indexOf(a),j=S.plans.indexOf(b);return (i<0?999:i)-(j<0?999:j);});
+  own.forEach(p=>{if(!groups[p]){groups[p]=[];order.push(p);}});
+  S._aPl=S._aPl||{};
   function openArchive(aa){
     const mc=document.getElementById("MC");mc.innerHTML="";
     const card=mk("div","card");card.innerHTML="<h2>"+aa.name+"</h2>";
@@ -4890,20 +4963,27 @@ function renderArchList(el,items){
     }
     const br=mk("div","brow");const b=mk("button","btn bx");b.textContent="← Буцах";b.onclick=()=>renderTab("archive");br.appendChild(b);card.appendChild(br);mc.appendChild(card);
   }
+  const now=new Date(),ny=Math.max(o.y+1,now.getFullYear()+(now.getMonth()===11?1:0)); // 12 дугаар сард дараа онд бэлдэнэ
   order.forEach(plan=>{
-    const list=groups[plan];
-    const det=document.createElement("details");det.style.cssText="margin-bottom:10px";
-    const sum=document.createElement("summary");
-    sum.style.cssText="cursor:pointer;font-weight:600;color:var(--bl2);padding:10px 12px;background:var(--bg3);border-radius:6px;list-style:none";
-    sum.innerHTML="📁 "+plan+" <span style='font-weight:400;color:var(--tx3);font-size:12px'>("+list.length+")</span>";
-    det.appendChild(sum);
-    const inner=mk("div");inner.style.cssText="padding:8px 4px 0 4px";
-    const bAll=mk("button","btn bs");bAll.style.cssText="margin:0 0 8px 0;width:100%;font-size:12px";bAll.textContent="📊 «"+plan+"» — бүх хугацааны архивыг нэг Excel-ээр татах ("+list.length+" sheet)";
-    bAll.onclick=(function(pl,ls){return function(){exportPlanArchives(pl,ls);};})(plan,list);
-    inner.appendChild(bAll);
+    const list=groups[plan],isOwn=(S.plans||[]).includes(plan)&&planYr(plan)===o.y,nq=isOwn?S.inds.filter(i=>(i.plans||[]).includes(plan)).length:0,ok=o.y+"|"+plan;
+    const det=mk("details","mdet");det.open=!!S._aPl[ok];det.ontoggle=()=>{S._aPl[ok]=det.open;};
+    det.innerHTML="<summary>"+esc(planLabel(plan))+"<span class='mmeta'>· "+([nq?nq+" асуулт":"",list.length?list.length+" хаасан хугацаа":""].filter(Boolean).join(", ")||"асуулт бүртгээгүй")+"</span><span class='mchev'>▾</span></summary>";
+    const inner=mk("div","mbody");
+    const bar=mk("div","brow");bar.style.margin="0 0 10px";
+    if(list.length){const bAll=mk("button","btn bx");bAll.textContent="Бүх хугацааг Excel-ээр татах";bAll.onclick=()=>exportPlanArchives(plan,list);bar.appendChild(bAll);}
+    if(isOwn){
+      const nm=planNext(plan,ny),bt=mk("button","btn bx");
+      if(S.plans.includes(nm)){bt.disabled=true;bt.textContent=ny+" онд үүссэн";}
+      else{bt.textContent=ny+" онд ашиглах";bt.title="Асуултыг нь хуулж, «"+nm+"» гэсэн тусдаа төлөвлөгөө үүсгэнэ";
+        bt.onclick=async()=>{bt.disabled=true;let x=false;try{x=await planReuse(plan,ny);}finally{bt.disabled=false;}
+          if(x){renderArchList(el,items,o);toast(SGA_TEST?"Туршилт: жинхэнэ сайтад «"+x+"» Тохиргоонд нэмэгдэнэ. Энд хадгалагдахгүй":"«"+x+"» үүслээ. Тохиргоо хэсэгт чагталж нээнэ","ts");}};}
+      bar.appendChild(bt);
+    }
+    if(bar.firstChild)inner.appendChild(bar);
+    if(!list.length){const e=mk("p");e.style.cssText="font-size:13px;color:var(--tx2)";e.textContent="Хугацаагаар хаасан хуулбар алга. Мэдээг нь дээрх «"+o.y+" оны нэгдсэн дүнг харах» товчоор үзнэ.";inner.appendChild(e);}
     list.forEach(a=>{
-      const d=mk("div","ai-item");d.innerHTML="<div style='font-weight:600;color:var(--bl2)'>"+a.period+"</div><div style='font-size:11px;color:var(--tx3);margin-top:3px'>"+a.date+" · "+a.author+"</div>";
-      d.onclick=(function(aa){return function(){openArchive(aa);};})(a);
+      const d=mk("div","ai-item");d.innerHTML="<div style='font-weight:600;color:var(--bl2)'>"+esc(a.period)+"</div><div style='font-size:11.5px;color:var(--tx3);margin-top:3px'>"+esc(a.date)+" · "+esc(a.author)+"</div>";
+      d.onclick=()=>openArchive(a);
       inner.appendChild(d);
     });
     det.appendChild(inner);
@@ -5049,7 +5129,7 @@ function buildCfg(c){
   dlTbl.innerHTML="<tr><th style='width:60px'>Сануулга</th><th style='text-align:left'>Төлөвлөгөө</th><th>Давтамж</th><th>Дуусах өдөр</th><th></th></tr>";
   const weekDays=[["0","Ням"],["1","Даваа"],["2","Мягмар"],["3","Лхагва"],["4","Пүрэв"],["5","Баасан"],["6","Бямба"]];
   const dlRows=[];
-  S.plans.forEach(pl=>{
+  curPlans().forEach(pl=>{
     const freq=S.planFreqs[pl]||"week";
     const freqLbl=freq==="week"?"7 хоног":freq==="month"?"Сар бүр":freq==="quarter"?"Улирал бүр":"Жил бүр";
     const isOn=!!S.planDeadlines[pl];
@@ -5106,7 +5186,7 @@ function buildCfg(c){
   const cfgPlanFi=mk("div","fi");cfgPlanFi.innerHTML="<label>Төлөвлөгөө</label>";
   const cfgPlanSel=mk("select");cfgPlanSel.id="cfgPlan";
   const cfgAll=mk("option");cfgAll.value="all";cfgAll.textContent="— Бүх үзүүлэлт —";cfgPlanSel.appendChild(cfgAll);
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);cfgPlanSel.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);cfgPlanSel.appendChild(o);});
   cfgPlanFi.appendChild(cfgPlanSel);cfgPlanFr.appendChild(cfgPlanFi);c1.appendChild(cfgPlanFr);
 
   const il=mk("div");il.style.cssText="max-height:400px;overflow-y:auto";
@@ -5114,7 +5194,7 @@ function buildCfg(c){
     il.innerHTML="";
     const selPlan=document.getElementById("cfgPlan")?.value||"all";
 
-    const filtered=selPlan==="all"?S.inds.map((ind,i)=>({ind,i})):S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>(ind.plans||[]).some(p=>p===selPlan));
+    const filtered=selPlan==="all"?S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>!indOld(ind)):S.inds.map((ind,i)=>({ind,i})).filter(({ind})=>(ind.plans||[]).some(p=>p===selPlan));
     const filtLen=filtered.length;
     filtered.forEach(({ind,i},fi)=>{
     const row=mk("div","urow");
@@ -5138,7 +5218,7 @@ function buildCfg(c){
 
       const f4=mk("div","mfi");f4.innerHTML="<label>Төлөвлөгөөнүүд</label>";
       const sel4=mk("select");sel4.id="ei_p";sel4.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-      S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
+      curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);o.selected=(ind.plans||[]).includes(p);sel4.appendChild(o);});
       f4.appendChild(sel4);
       box.appendChild(f4);
       const br=mk("div","brow");
@@ -5179,7 +5259,7 @@ function buildCfg(c){
   const fi1c=mk("div","fi");fi1c.innerHTML="<label>Хэлбэр</label><select id='niT'><option value='num'>Тоо</option><option value='money'>Мөнгөн дүн</option><option value='pct'>Хувь</option><option value='text'>Текст</option></select>";fr1b.appendChild(fi1c);
   const fi1d=mk("div","fi");fi1d.innerHTML="<label>Төлөвлөгөөнүүд</label>";
   const niPsel=mk("select");niPsel.id="niP";niPsel.style.cssText="width:100%;padding:8px 10px;background:var(--bg3);border:1px solid var(--bd);border-radius:5px;color:var(--tx);font-size:13px";
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);niPsel.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);niPsel.appendChild(o);});
   fi1d.appendChild(niPsel);fr1b.appendChild(fi1d);
   sub1.appendChild(fr1b);
   const fr1c=mk("div","fr");
@@ -5200,7 +5280,9 @@ function buildCfg(c){
   // Төлөвлөгөөнүүд
   const c2=mk("div","card");
   c2.innerHTML="<h2>📋 Төлөвлөгөөнүүд</h2><p style='font-size:12px;color:var(--tx2);margin-bottom:12px'>✅ Идэвхтэй гэж тэмдэглэсэн төлөвлөгөөнүүд нэгжийн мэдээ оруулах хэсэгт харагдана. Давтамжийн сонголтыг өөрчилбөл, тухайн төлөвлөгөөний БҮХ асуулт нэгэн зэрэг тэр давтамж руу шилжинэ.</p><div style='font-size:12px;color:var(--tx2);margin:-4px 0 10px 0;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px'>Мөр бүр: ☑ идэвхжүүлэх · нэр (📄 = үндэслэл хавсаргасан) · давтамж · нэгжээр эсвэл тойргоор авах · 🎯 хамрах нэгжүүд · ✏️ нэр, анхааруулга, үндэслэл засах · 🗑️ устгах</div>";
+  if(!curPlans().length){const em=mk("div","empty");em.textContent="Одоогоор төлөвлөгөө алга. Доороос шинээр нэмнэ үү. Өмнөх оныхыг дахин ашиглах бол «Архив» хэсгээс сонгоно.";c2.appendChild(em);}
   S.plans.forEach((p,i)=>{
+    if(planOld(p))return;
     const row=mk("div","urow");
     // Checkbox
     const cb=mk("input");cb.type="checkbox";cb.style.cssText="width:18px;height:18px;cursor:pointer;accent-color:var(--bl)";
@@ -5324,7 +5406,7 @@ function buildCfg(c){
     };})(p,i);
     row.appendChild(bRen);
     const bd=mk("button","btn bd_");bd.textContent="🗑️";
-    bd.onclick=(function(idx){return function(){if(confirm("Устгах уу?")){S.plans.splice(idx,1);S.activePlans=S.activePlans.filter(x=>x!==S.plans[idx]);savePlans();saveActivePlans();buildCfg(c);}};})(i);
+    bd.onclick=(function(idx){return function(){if(confirm("Устгах уу?")){const del=S.plans.splice(idx,1)[0];S.activePlans=S.activePlans.filter(x=>x!==del);savePlans();saveActivePlans();buildCfg(c);}};})(i);
     row.appendChild(bd);c2.appendChild(row);
   });
   const sub2=mk("div","sub");sub2.style.marginTop="10px";
@@ -5338,6 +5420,7 @@ function buildCfg(c){
     const p=document.getElementById("nPl").value.trim();if(!p)return;
     const h=document.getElementById("nPlH").value.trim();
     const pf=document.getElementById("nPlF").value;
+    if(S.plans.includes(p))return toast(planOld(p)?"Энэ нэр "+planYr(p)+" оны архивт байна. Нэрийн ард оныг нь бичнэ үү, жишээ нь: "+p+" ("+(planYr(p)+1)+")":"Ийм нэртэй төлөвлөгөө аль хэдийн байна","te");
     S.plans.push(p);
     if(pf){S.planFreqs[p]=pf;await savePlanFreqs();}
     if(h){S.planHints[p]=h;await savePlanHints();}
@@ -5505,12 +5588,12 @@ async function saveActivePlans(){
   toast("✅ Идэвхтэй төлөвлөгөөнүүд хадгалагдлаа","ts");
 }
 async function savePlans(){
+  if(testBlock())return false;
   try{localStorage.setItem("sga_plans",JSON.stringify(S.plans));}catch{}
-  try{
-    if(testBlock())return;
-    const u=SU+"?action=saveConfig&key=plans&value="+encodeURIComponent(JSON.stringify(S.plans));
-    await fetch(u,{redirect:"follow"});
-  }catch{}
+  // Сайт жагсаалтыг config/plans-аас уншдаг тул шууд тийш нь бичнэ (өмнө нь зөвхөн Apps Script-ээр дамждаг байсан)
+  if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/plans"),S.plans);}catch(e){saveFailMsg(e);return false;}}
+  api("saveConfig",{key:"plans",value:JSON.stringify(S.plans)}).catch(()=>{});
+  return true;
 }
 async function savePlanFreqs(){
   try{localStorage.setItem("sga_planFreqs",JSON.stringify(S.planFreqs));}catch{}
@@ -5622,7 +5705,7 @@ function buildBulkIndImport(c){
   const fr=mk("div","fr");
   const fp=mk("div","fi");fp.innerHTML="<label>Аль төлөвлөгөөнд</label>";
   const ps=mk("select");ps.style.cssText="width:100%";
-  S.plans.forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);ps.appendChild(o);});
+  curPlans().forEach(p=>{const o=mk("option");o.value=p;o.textContent=planLabel(p);ps.appendChild(o);});
   const oNew=mk("option");oNew.value="__new__";oNew.textContent="➕ Шинэ төлөвлөгөө үүсгэх...";ps.appendChild(oNew);
   fp.appendChild(ps);fr.appendChild(fp);
   const fn=mk("div","fi");fn.style.display="none";fn.innerHTML="<label>Шинэ төлөвлөгөөний нэр</label><input placeholder='жишээ: АД №03'>";fr.appendChild(fn);
