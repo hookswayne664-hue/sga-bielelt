@@ -746,8 +746,8 @@ async function loadArchYear(y){
   _aYears[y]=1;
 }
 function archYear(a){return yrOf(a&&a.period)||yrOf(a&&a.date);}
-// Архивласан он зөвхөн «архив үзэх» горимд харагдана: админ «Архив» хэсгээс, нэгж «Миний мэдээ»-нээс нээнэ. Өөр цэс рүү ороход горим хаагдана.
-const ARC_TABS=["summary","audit","ai","mydata"];
+// Архивласан он зөвхөн «архив үзэх» горимд харагдана: зөвхөн админ «Архив» хэсгээс нээнэ (нэгжид архив нээх товч байхгүй — эзний шийдвэр). Өөр цэс рүү ороход горим хаагдана.
+const ARC_TABS=["summary","audit","ai"];
 function arcYr(){return S.viewYear&&(S.yrArch||{})[S.viewYear]?S.viewYear:null;}
 async function setView(y){ // y: үзэх он; null — одоогийн
   const a=!!(y&&(S.yrArch||{})[y]);
@@ -757,10 +757,10 @@ async function setView(y){ // y: үзэх он; null — одоогийн
 function arcExit(){if(!arcYr())return;yrClose();S.viewYear=null;yearSelector();}
 function arcBar(c){
   const y=arcYr();if(!y)return;
-  const d=mk("div","card"),t=mk("div"),b=mk("button","btn bx"),adm=fbIsAdm();
+  const d=mk("div","card"),t=mk("div"),b=mk("button","btn bx");
   d.style.cssText="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#F7F1E2;border-color:#DFCD9B;padding:12px 16px";
   t.style.cssText="flex:1;min-width:200px;font-size:13.5px";t.innerHTML="<b>"+y+" оны архив.</b> Зөвхөн үзнэ, одоогийн мэдээнд нөлөөлөхгүй.";
-  b.textContent=adm?"Архив руу буцах":"Архивыг хаах";b.onclick=()=>{arcExit();if(adm)(S._aOpen=S._aOpen||{})[y]=true;renderTab(adm?"archive":"mydata");};
+  b.textContent="Архив руу буцах";b.onclick=()=>{arcExit();(S._aOpen=S._aOpen||{})[y]=true;renderTab("archive");};
   d.appendChild(t);d.appendChild(b);c.appendChild(d);
 }
 function dataYears(){ // архивлаагүй, мэдээтэй өнгөрсөн онууд
@@ -824,15 +824,10 @@ function yrMarks(v){
 }
 async function yrOpen(y){
   if(!(S.yrArch||{})[y]||_yrLoaded[y])return true;
-  if(isExec())return true;
-  const adm=fbIsAdm(),me=S.user.code,p="config/yearArchive/"+y;
+  if(!fbIsAdm())return false; // архивыг зөвхөн админ нээнэ
+  const p="config/yearArchive/"+y;
   try{
-    let C=_yrCache[y];
-    if(!C||C.me!==me){
-      const D=adm?await dbGet(p+"/data"):await fbRest(window._r(fbDB,p+"/data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"'));
-      const T=adm?await dbGet(p+"/dist"):{[me]:await dbGet(p+"/dist/"+me)};
-      C=_yrCache[y]={me,D:D||{},T:T||{}};
-    }
+    const C=_yrCache[y]||(_yrCache[y]={D:await dbGet(p+"/data")||{},T:await dbGet(p+"/dist")||{}});
     yrClose();
     const k=e=>e.unit+"|"+e.freq+"|"+e.period,ks=new Set(S.data.map(k));
     Object.values(C.D).forEach(e=>{if(e&&e.unit&&!ks.has(k(e))){_yrObjs.add(e);S.data.push(e);}});
@@ -2840,7 +2835,7 @@ function tMyData(c){
       box.innerHTML=h+"</div>";svc.appendChild(box);
     });
   }
-  const mine=S.data.filter(d=>d.unit===S.user.code&&(!arcYr()||yrOf(d.period)===arcYr())).sort((a,b)=>b.date>a.date?1:-1);
+  const mine=S.data.filter(d=>d.unit===S.user.code).sort((a,b)=>b.date>a.date?1:-1);
   const card=mk("div","card");card.innerHTML="<h2>📂 Миний мэдээ</h2><p style='font-size:13px;color:#5C6577;margin:-4px 0 12px'>Төлөвлөгөөн дээр дарахад илгээсэн мэдээ огноогоороо гарна.</p>";
   if(!mine.length){card.innerHTML+="<div class='empty'>Мэдээ байхгүй</div>";}
   else{
@@ -2888,10 +2883,7 @@ function tMyData(c){
     });
   }
   c.appendChild(card);
-  const ay=arcYr()?[]:Object.keys(S.yrArch||{}).sort((a,b)=>b-a);
-  if(ay.length){const ac=mk("div","card"),br=mk("div","brow");ac.innerHTML="<h2>Өмнөх оны мэдээ</h2>";br.style.marginTop="0";
-    ay.forEach(y=>{const b=mk("button","btn bx");b.textContent=y+" оны архив нээх";b.onclick=async()=>{b.disabled=true;b.textContent="Ачаалж байна…";await setView(+y);renderTab("mydata");};br.appendChild(b);});ac.appendChild(br);c.appendChild(ac);}
-  if(svc&&!arcYr())c.appendChild(svc);
+  if(svc)c.appendChild(svc);
   c.appendChild(tgCard);
 }
 
