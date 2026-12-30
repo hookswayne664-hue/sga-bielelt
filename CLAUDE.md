@@ -36,6 +36,8 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - Year archive: finished years live in `config/yearArchive/<year>` (marker `config/yearArchives/<year>`), moved by `yrArchive()` (admin, «Архив»)
   after copy + read-back + compare. They load only when opened (`yrOpen`); never load them at boot. The older `archives` snapshots are incomplete:
   never delete data because a snapshot exists.
+- Plans of an archived year: `planYr()`/`planOld()`; Тохиргоо lists only `curPlans()`, archived ones sit in a closed section and are never deleted
+  (names and questions are needed to read the archive). Reuse in a new year = `planReuse()`: a separate plan «<name> (2027)» with copied questions.
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
 
 ## Test site (always use before changing the live site)
