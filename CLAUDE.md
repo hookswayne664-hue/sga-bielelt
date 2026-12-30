@@ -72,5 +72,9 @@ Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
   The owner checks the test URL; only after their OK merge `dev` into `main` (root `index.html` = live site) and rebuild `test/`.
 - Never remove the `SGA_TEST` guards.
 
+## Checks before publishing
+Sealed trial with all roles (no real site, no real database): `C:\Users\basja\.claude\sga-turshilt\README.md`. Run the checks that touch what was changed.
+The PDF guides in `zaavar/` are shown on the live site: publish them together with the version they describe; their source is in the same folder (`zaavar/`).
+
 ## Local preview
 `python -m http.server 8765` in this folder, open http://localhost:8765. Do not log in with real accounts.
