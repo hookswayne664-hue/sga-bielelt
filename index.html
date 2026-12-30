@@ -1127,6 +1127,7 @@ async function authMod(){
   const{initializeApp}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js");
   let sec;try{sec=initializeApp(FC,"creator");}catch{const{getApp}=await import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js");sec=getApp("creator");}
   _authMod={auth:A.getAuth(window._fbApp),sec:A.getAuth(sec),signIn:A.signInWithEmailAndPassword,create:A.createUserWithEmailAndPassword,updatePassword:A.updatePassword,signOut:A.signOut};
+  if(SGA_TEST){const no=async()=>{testBlock();throw new Error("туршилтын хувилбарт эрх, нууц үг өөрчлөгдөхгүй");};_authMod.create=no;_authMod.updatePassword=no;}
   return _authMod;
 }
 function pwAsk(no,name,reset){return new Promise(res=>{const ov=mk("div","modal-overlay"),bx=mk("div","modal-box");bx.style.width="min(420px,94vw)";ov.appendChild(bx);
@@ -6466,6 +6467,7 @@ function fbIsAdm(){return !!(S.user&&S.user.isAdmin);}
 function fbLive(on){try{if(on&&_fbOff&&window._goOn){_fbOff=false;window._goOn();}else if(!on&&!_fbOff&&window._goOff){_fbOff=true;window._goOff();}}catch{}}
 class RestSnap{constructor(v){this.v=v===undefined?null:v;}exists(){return this.v!==null;}val(){return this.v;}}
 async function fbRest(url,opt,q){
+  if(SGA_TEST&&opt&&opt.method&&opt.method!=="GET"){testBlock();return null;} // туршилтын хуудаснаас санд юу ч бичихгүй
   let last=null;
   for(let t=0;t<3;t++){
     if(t)await new Promise(r=>setTimeout(r,t*1000+Math.random()*2000)); // олон хүн зэрэг дахин оролдохоос сэргийлж санамсаргүй хүлээнэ
