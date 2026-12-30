@@ -73,7 +73,7 @@ Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
 - Never remove the `SGA_TEST` guards.
 
 ## Checks before publishing
-Sealed trial with all roles (no real site, no real database): `C:\Users\basja\.claude\sga-turshilt\README.md`. Run the checks that touch what was changed.
+Sealed trial with all roles (no real site, no real database): `~/.claude/sga-turshilt/README.md`. Run the checks that touch what was changed.
 The PDF guides in `zaavar/` are shown on the live site: publish them together with the version they describe; their source is in the same folder (`zaavar/`).
 
 ## Local preview
