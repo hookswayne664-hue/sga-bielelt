@@ -54,6 +54,14 @@ Owner does not read code. Decide the best option yourself, then report in short 
   other devices re-read questions only when `q` changes (`indsLoad`), so every write of `config/indicators` must go through `saveInds()` (questions and `q` in one write). `planFresh()` runs before every save or send
   and stops it when that plan's questions or active state changed. Never poll a node that can hold a file (survey templates are inside `survey/active`): poll with `shallow=true` first (`surveyTick`).
 - Show save failures to the user (`fbFailMsg`, `saveFailMsg`); never show success before the server confirms.
+- Working days: always `dWork(day)` / `dOff(day)`, never a raw weekday test. Fixed public holidays are in `HOL_FIX`; moving ones (Цагаан сар, shifted days) are marked by the admin
+  by clicking a day in «Хуанли» → `config/holidays/<date>` = `{n:"name"}` (day off) or `{w:1}` (working day). Wait for `holLoad()` before counting. A day off is never «бөглөөгүй».
+- SOS: record `daily/<unit>/<date>/<no>/sos` = `{ts,name,lat,lng,acc,lt}`. The signal goes first, the location is added and refreshed while the window is open.
+  Daily reports are written with `dbUpd()` (listed fields only), never as a whole record, or the SOS and `rq` are lost.
+  On phones the last executor is remembered (`sga_sosw`) and «Гарах» keeps the Firebase session, so the SOS button works on the sign-in page (owner's decision 2026-12-30);
+  computers sign out fully. A unit or admin signing in on that phone clears it. Ахлах: `sosPoll()` covers the last 7 days on its first run after sign-in.
+- Executor's daily report: saved on the phone first (`sga_dout`), then sent by `doFlush()`; it never overwrites a newer server copy or a confirmed week. Statuses `net`/`lock`/`deny` stay on the phone.
+- Executors have no chat: their pages must not call the old Apps Script. Chat «unread» = newer than the last seen id kept per account on the device; without it, only the last 7 days count.
 
 ## Test site (always use before changing the live site)
 Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
@@ -63,6 +71,10 @@ Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
   `git show dev:index.html > /tmp/dev.html && python tools/build-test.py /tmp/dev.html test/index.html`, commit only `test/index.html`, push.
   The owner checks the test URL; only after their OK merge `dev` into `main` (root `index.html` = live site) and rebuild `test/`.
 - Never remove the `SGA_TEST` guards.
+
+## Checks before publishing
+Sealed trial with all roles (no real site, no real database): `~/.claude/sga-turshilt/README.md`. Run the checks that touch what was changed.
+The PDF guides in `zaavar/` are shown on the live site: publish them together with the version they describe; their source is in the same folder (`zaavar/`).
 
 ## Local preview
 `python -m http.server 8765` in this folder, open http://localhost:8765. Do not log in with real accounts.
