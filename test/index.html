@@ -1772,7 +1772,13 @@ async function getAllEntries(){
     const k=e=>e.unit+"|"+e.freq+"|"+e.period,mine=(S.data||[]).filter(e=>e&&e.unit===me),ks=new Set(mine.map(k));
     return S._all.filter(e=>!ks.has(k(e))).concat(mine);}
   let arr=null;
-  if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data"));if(s&&s.exists&&s.exists()){arr=Object.values(s.val()||{}).filter(e=>e&&e.unit);}}catch(e){}}
+  // Нэгж: бусад нэгжийн мэдээг (том) төхөөрөмж дээрээ хадгалж, өдөрт нэг л удаа бүтнээр нь татна; өөрийнхөө мэдээг тухай бүр шинээр авна
+  if(!adm&&me&&fbDB&&window._get){try{const c=JSON.parse(localStorage.getItem("sga_all")||"null");
+    if(c&&c.d===new Date().toDateString()&&Array.isArray(c.v)&&c.v.length){
+      const own=await fbRest(window._r(fbDB,"data").toString(),null,'orderBy="$key"&startAt='+encodeURIComponent('"'+me+'_"')+"&endAt="+encodeURIComponent('"'+me+'_\uf8ff"'));
+      const nw=Object.values(own||{}).filter(e=>e&&e.unit===me),k=e=>e.unit+"|"+e.freq+"|"+e.period,ks=new Set(nw.map(k));arr=c.v.filter(e=>!ks.has(k(e))).concat(nw);}}catch(e){arr=null;}}
+  if(!arr&&fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data"));if(s&&s.exists&&s.exists()){arr=Object.values(s.val()||{}).filter(e=>e&&e.unit);
+    if(!adm)try{localStorage.setItem("sga_all",JSON.stringify({d:new Date().toDateString(),v:arr}));}catch{try{localStorage.removeItem("sga_all");}catch{}}}}catch(e){}}
   if(!arr)arr=S.data||[];
   else if(S.user&&!S.user.isAdmin)mergeOwn(arr);
   S._all=arr;S._allTs=Date.now();S._allFor=me;return arr;
