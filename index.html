@@ -818,7 +818,12 @@ async function initLogin(){
 }
 
 // Сангаас тохиргоо, төлөвлөгөө ачаална. Сан түгжигдсэн үед нэвтрэхээс өмнө уншигдахгүй тул нэвтэрсний дараа дахин дуудна.
-async function bootLoad(){
+// who = {code, exec, adm}: зөвхөн тухайн хүнд хэрэгтэйг татна (нэгж — өөрийн судалгааны хариу, гүйцэтгэгч — судалгаа, архивгүй)
+let _bootAs="";
+function bootKey(w){return !w||w.adm?"adm":w.exec?"exec":w.code;}
+async function bootEnsure(who){const k=bootKey(who);if(!S._openDB||_bootAs!==k){S._openDB=await bootLoad(who);if(S._openDB)_bootAs=k;}}
+async function bootLoad(who){
+  const full=!who||!!who.adm,ex=!!(who&&who.exec),own=full?"":"/"+who.code;
   if(!(fbDB&&window._get))return false;
   try{await window._get(window._r(fbDB,"config/plans"));}catch(e){return false;}
     try{
@@ -854,19 +859,19 @@ async function bootLoad(){
     try{
       const sl=await window._get(window._r(fbDB,"locked"));
       if(sl&&sl.exists&&sl.exists()){S.lockedPeriods=sl.val()||[];try{localStorage.setItem("sga_locked",JSON.stringify(S.lockedPeriods));}catch{}}
-      const sa=await window._get(window._r(fbDB,"archives"));
+      const sa=ex?null:await window._get(window._r(fbDB,"archives"));
       if(sa&&sa.exists&&sa.exists()){const av=sa.val();S.archives=av?Object.values(av):[];try{localStorage.setItem("sga_archives",JSON.stringify(S.archives));}catch{}}
       // Шинэ: survey/active/{id} — олон судалгаа
-      const sact=await window._get(window._r(fbDB,"survey/active"));
+      const sact=ex?null:await window._get(window._r(fbDB,"survey/active"));
       if(sact&&sact.exists&&sact.exists()&&sact.val()){
         S.activeSurveys=sact.val()||{};
         for(const sid of Object.keys(S.activeSurveys)){
-          const sr=await window._get(window._r(fbDB,"survey/responses/"+sid));
-          if(sr&&sr.exists&&sr.exists())S.surveyResps[sid]=sr.val()||{};
+          const sr=await window._get(window._r(fbDB,"survey/responses/"+sid+own));
+          if(sr&&sr.exists&&sr.exists())S.surveyResps[sid]=own?{[who.code]:sr.val()}:sr.val()||{};
         }
       }
       // Backward compat: хуучин survey/current → survey/active руу шилжүүлнэ
-      const sv=await window._get(window._r(fbDB,"survey/current"));
+      const sv=full?await window._get(window._r(fbDB,"survey/current")):null;
       if(sv&&sv.exists&&sv.exists()&&sv.val()){
         const oldSv=sv.val();
         if(!S.activeSurveys[oldSv.id]){
@@ -885,7 +890,7 @@ async function bootLoad(){
         }
       }
       // Real-time: нэгж admin хааход шууд мэдэгдэнэ
-      if(window._onVal){window._onVal(window._r(fbDB,"survey/active"),snap=>{
+      if(window._onVal&&full){window._onVal(window._r(fbDB,"survey/active"),snap=>{
         const nv=snap.exists()&&snap.val()?snap.val():{};
         S.activeSurveys=nv;
         const ids=Object.keys(nv);
@@ -912,7 +917,7 @@ let _svSig=null;
 async function surveyTick(){if(!S.user||S.user.isAdmin||isExec()||document.hidden||!fbDB||!window._get)return;
   try{const s=await window._get(window._r(fbDB,"survey/active")),nv=(s.exists()&&s.val())||{},sig=JSON.stringify(nv);
     if(_svSig===null)_svSig=JSON.stringify(S.activeSurveys||{});if(sig===_svSig)return;_svSig=sig;S.activeSurveys=nv;
-    const R={};for(const id of Object.keys(nv)){const r=await window._get(window._r(fbDB,"survey/responses/"+id));R[id]=(r.exists()&&r.val())||{};}
+    const R={};for(const id of Object.keys(nv)){const r=await window._get(window._r(fbDB,"survey/responses/"+id+"/"+S.user.code));R[id]=r.exists()?{[S.user.code]:r.val()}:{};}
     S.surveyResps=R;if(S.tab==="data")renderTab("data");}catch{}}
 setInterval(surveyTick,120000);
 function loadConfig(){return Promise.resolve();}
@@ -971,7 +976,7 @@ async function doLogin(){
     if(r==="many"){err.textContent="Олон удаа буруу оруулсан тул түр хүлээгээд дахин оролдоно уу.";return;}
     if(r===false){err.textContent="Нууц үг буруу!";return;}
     if(r===null){err.textContent="Сервертэй холбогдож чадсангүй, эсвэл энэ нэгжийн эрх үүсээгүй байна. Хуудсаа дахин ачаалаад болохгүй бол Төлөвлөлт, дотоод ажлын хэлтэст хандана уу.";return;}
-    if(!S._openDB){S._openDB=await bootLoad();}
+    await bootEnsure({code:u.code,adm:!!u.isAdmin});
   }finally{btn.disabled=false;btn.textContent=old;}
   enterApp(u);
 }
@@ -1106,7 +1111,7 @@ async function doPersonLogin(){
     const A=await authMod();let cr;
     try{cr=await A.signIn(A.auth,p.email,pwd);}catch(e){err.textContent=/too-many/.test(e&&e.code||"")?"Олон удаа буруу оруулсан тул түр хүлээгээд дахин оролдоно уу.":"Нууц үг буруу!";return;}
     const base="config/people/"+code+"/"+no;
-    if(!S._openDB){S._openDB=await bootLoad();}
+    await bootEnsure({code,exec:(p.role||"exec")==="exec"});
     try{const full=await dbGet(base);if(full)p=Object.assign({},full,{active:p.active!==false&&full.active!==false});}catch{}
     if(p.mustChange){
       const ok=await pwChangeModal(A);
@@ -1715,12 +1720,17 @@ function mergeOwn(arr){
   S._ownMerged=true;return ch;
 }
 async function getAllEntries(){
-  if(S._allTs&&Date.now()-S._allTs<60000&&S._all)return S._all;
+  // Нэгж бүх нэгжийн мэдээг 10 минутад нэг л татна (өөрийнх нь мэдээ тэр даруй шинэчлэгдэнэ)
+  const adm=fbIsAdm(),me=S.user&&S.user.code;
+  if(S._allTs&&S._allFor===me&&Date.now()-S._allTs<(adm?60000:600000)&&S._all){
+    if(adm)return S._all;
+    const k=e=>e.unit+"|"+e.freq+"|"+e.period,mine=(S.data||[]).filter(e=>e&&e.unit===me),ks=new Set(mine.map(k));
+    return S._all.filter(e=>!ks.has(k(e))).concat(mine);}
   let arr=null;
   if(fbDB&&window._get){try{const s=await window._get(window._r(fbDB,"data"));if(s&&s.exists&&s.exists()){arr=Object.values(s.val()||{}).filter(e=>e&&e.unit);}}catch(e){}}
   if(!arr)arr=S.data||[];
   else if(S.user&&!S.user.isAdmin)mergeOwn(arr);
-  S._all=arr;S._allTs=Date.now();return arr;
+  S._all=arr;S._allTs=Date.now();S._allFor=me;return arr;
 }
 function curPeriods(){const P=getPer();return{month:[P.mn[0]],quarter:[P.q[0]],year:[P.yr[0]],week:P.w.slice(0,7)};}
 function computeProgress(entries){
@@ -6772,7 +6782,7 @@ async function bioLogin(){
     if(!cu||cu.email!==B.email){localStorage.removeItem(BIO_K);if(err)err.textContent=cu?"Энэ утсаар дараа нь өөр эрхээр нэвтэрсэн тул хурууны хээ хүчингүй боллоо (нэг утсанд нэг эрх). Нууц үгээр нэвтэрч, дахин тохируулна уу.":"Нэвтрэлтийн хугацаа дууссан байна. Нууц үгээр нэг удаа нэвтэрч, хурууны хээгээ дахин тохируулна уу.";bioBtn();return;}
     for(let i=0;i<40&&!(S.units&&S.units.length);i++)await new Promise(r=>setTimeout(r,250));
     const u=S.units.find(x=>x.code===B.code&&!x.disabled);if(!u){if(err)err.textContent="Нэгж олдсонгүй";return;}
-    if(!S._openDB){S._openDB=await bootLoad();}
+    await bootEnsure({code:B.code,adm:!!u.isAdmin,exec:!!(B.person&&(B.person.role||"exec")==="exec")});
     if(B.person){let p=null;try{p=await dbGet("config/people/"+B.code+"/"+B.person.no);}catch{}
       if(!p||p.active===false){try{await A.signOut(A.auth);}catch{}localStorage.removeItem(BIO_K);if(err)err.textContent="Энэ тойргийн эрх хаалттай эсвэл устгагдсан байна.";bioBtn();return;}
       try{await window._set(window._r(fbDB,"config/people/"+B.code+"/"+B.person.no+"/lastLogin"),new Date().toISOString());}catch{}}
