@@ -27,7 +27,7 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - "31 газар, хэлтэс" is correct; the 50 login units include sub-departments and 2 administrations.
 - Plan names are DB keys. `Алсын Харааа-2050` is misspelled in data — fix display only via `planLabel()`.
 - `ЗГ 2024-2028` and `2026-2030` are unused test plans (`UNUSED_PLANS`); hidden on the landing page.
-- Years: never hardcode a year. Views that show history use `viewYear()` (header «📅 Он» select, default = current year,
+- Years: never hardcode a year. Views that show history use `viewYear()` (header «📅 Он» select, hidden when there is only one choice; default = current year,
   rolls over on Jan 1); period lists for «Нэгдсэн дүн» come from `sumPeriods(freq)`; unit progress keeps the previous
   year's last period visible in Jan–Feb. Data entry always uses the current periods (`getPer()`).
 - «Албаны үзүүлэлт оруулах» can read the weekly ШГА танилцуулга .docx (`parseWeeklyReport`, regexes on fixed sentences;
@@ -36,6 +36,11 @@ Owner does not read code. Decide the best option yourself, then report in short 
 - Year archive: finished years live in `config/yearArchive/<year>` (marker `config/yearArchives/<year>`), moved by `yrArchive()` (admin, «Архив»)
   after copy + read-back + compare. They load only when opened (`yrOpen`); never load them at boot. The older `archives` snapshots are incomplete:
   never delete data because a snapshot exists.
+- Archive mode (`arcYr()`, `setView(y)`, `arcExit()`): an archived year is shown only here, even when it is still the current calendar year. Entered from «Архив» → year
+  (Нэгдсэн дүн, Нэгж бүрийн ирүүлэлт, AI тайлан) or a unit's «Миний мэдээ»; any menu click ends it and takes the archived entries out of `S.data`/`S.dist` (`yrClose`).
+  Everywhere else use `curPlans()`/`yearPlans()`, never raw `S.plans`, so archived plan names do not come back (owner's request).
+- Landing «идэвхтэй төлөвлөгөө» = `S.activePlans.length` as last read on that device (`sga_planN`, `planCountSave()`), hidden when 0, unknown or older than 7 days;
+  the DB stays closed to anonymous users. `/data` can be empty (null) after archiving: "load, then re-render" code must not depend on data existing (it looped once).
 - Plans of an archived year: `planYr()`/`planOld()`; Тохиргоо lists only `curPlans()` and never mentions archived ones (owner's request). They live in
   «Архив» → the year's section and are never deleted (names and questions are needed to read the archive). Reuse in a new year = `planReuse()`:
   a separate plan «<name> (2027)» with copied questions.
