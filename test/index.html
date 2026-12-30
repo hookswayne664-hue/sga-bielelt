@@ -946,7 +946,7 @@ async function loadSheetJS(){if(window.XLSX)return;await new Promise((res,rej)=>
 // ===== INIT =====
 async function initLogin(){
   try{const ld=localStorage.getItem("sga_data");if(ld)S.data=JSON.parse(ld);}catch{}
-  try{const lk=localStorage.getItem("sga_kpi");if(lk)S.kpi=JSON.parse(lk);}catch{}
+  try{const lk=localStorage.getItem("sga_kpi");if(lk)S.kpi=kpiClean(JSON.parse(lk));}catch{}
   // Нууц үгийг хөтөч дээр хадгалахгүй: өмнөх хувилбарын үлдээсэн хуулбарыг устгана
   try{localStorage.removeItem("sga_p");}catch{}
   try{const li=localStorage.getItem("sga_inds");if(li){const p=JSON.parse(li);if(p&&p.length)S.inds=p;}}catch{}
@@ -1020,7 +1020,7 @@ async function bootLoad(who){
       try{const spo=await window._get(window._r(fbDB,"config/planDeadlinesOff"));S.planDeadlinesOff=(spo&&spo.exists&&spo.exists()&&spo.val())||{};try{localStorage.setItem("sga_planDeadlinesOff",JSON.stringify(S.planDeadlinesOff));}catch{}}catch{}
       try{const ssv=await window._get(window._r(fbDB,"config/surveyV2"));S.sv2=(ssv&&ssv.exists&&ssv.exists()&&ssv.val())||null;try{localStorage.setItem("sga_sv2",JSON.stringify(S.sv2));}catch{}}catch{}
       const skp=await window._get(window._r(fbDB,"config/kpi"));
-      if(skp&&skp.exists&&skp.exists()&&skp.val()){S.kpi=skp.val();try{localStorage.setItem("sga_kpi",JSON.stringify(S.kpi));}catch{}}
+      if(skp&&skp.exists&&skp.exists()&&skp.val()){S.kpi=kpiClean(skp.val());try{localStorage.setItem("sga_kpi",JSON.stringify(S.kpi));}catch{}}
     }catch{}
     try{
       const sl=await window._get(window._r(fbDB,"locked"));
@@ -1962,6 +1962,8 @@ function animRings(root){requestAnimationFrame(()=>requestAnimationFrame(()=>{ro
 const KPI_CATS=["Иргэн","Захиргаа","Эрүү","Зөрчил","Бусад","Хүүхдийн тэтгэлэг"];
 const KPI_CAT_STYLE=KPI_CATS.map(()=>["#2B4A80","#12264A","#E9EDF4"]);
 const KPI_WK_DEF=["Шүүхэд хариуцагчаар татагдсан нэхэмжлэл (7 хоногт)","Шүүхэд хяналтад байгаа нэхэмжлэл","Эрэн сурвалжилж олж тогтоосон төлбөр төлөгч","Тэтгэлгээс зайлсхийсэн төлбөр төлөгчид баривчлах шийтгэл (өссөн дүн)","Шүүхээс шинээр ирсэн ГББ"];
+// Хуучин хувилбар хүмүүсийн нэртэй жагсаалтыг config/kpi/top-д хадгалж, бүх нэгжид татагддаг байсан: ашиглахгүй, админ нэвтрэхэд сангаас арилгана
+function kpiClean(k){if(k&&k.top){S._kpiTop=1;k=Object.assign({},k);delete k.top;}return k;}
 function kpiObj(){const k=S.kpi||{};return{asOf:k.asOf||"",cats:KPI_CATS.map((n,i)=>Object.assign({name:n,done:"",all:"",money:""},(k.cats||[])[i]||{},{name:n})),prev:k.prev||null,weekly:{range:(k.weekly&&k.weekly.range)||"",items:KPI_WK_DEF.map((l,i)=>Object.assign({label:l,value:"",delta:""},((k.weekly&&k.weekly.items)||[])[i]||{}))}};}
 function num(v){const n=parseFloat(String(v==null?"":v).replace(/\s/g,"").replace(",","."));return isNaN(n)?null:n;}
 async function saveKpi(k){S.kpi=k;try{localStorage.setItem("sga_kpi",JSON.stringify(k));}catch{}if(fbDB&&window._set){try{await window._set(window._r(fbDB,"config/kpi"),k);toast("✅ Үзүүлэлт хадгалагдлаа","ts");}catch(e){toast("⚠️ Сервер рүү хадгалж чадсангүй","te");}}}
@@ -6859,12 +6861,68 @@ async function aDeadlineBanner(box,u){
   box.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{S._aSec=b.dataset.go;if(b.dataset.go==="1")S._aWk=prev;renderTab("daily");});
 }
 
+// ---------- Админ: «Хэн хамгийн их ажилласан» ----------
+// Зөвхөн админд харагдана, нээх үед л ачаална, хаана ч хадгалахгүй (хүмүүсийг эрэмбэлж бусдад харуулахгүй — эзний шийдвэр)
+const RK_MAX=92,RK_TOP=20;
+async function rankLoad(codes,a,b){
+  const H=S._hlC,C=S._rkC=S._rkC||{},out=[];let err=0;
+  if(H&&!H.bad&&H.pm&&Date.now()-H.ts<300000&&a>=H.pm&&b<=H.t){const cs=new Set(codes);return{recs:H.recs.filter(x=>cs.has(x.u)&&x.d>=a&&x.d<=b),err};}
+  await Promise.all(codes.map(async u=>{const k=u+"|"+a+"|"+b;
+    if(!C[k]||Date.now()-C[k].ts>300000)try{const D=await dLoad(u,a,b),L=[];
+      Object.entries(D||{}).forEach(([d,day])=>Object.entries(dObj(day)).forEach(([no,x])=>{if(x&&x.v!==undefined)L.push({d,r:x,u,no});}));C[k]={ts:Date.now(),L};}catch{err++;return;}
+    out.push(...C[k].L);}));
+  return{recs:out,err};
+}
+function rankRange(K){
+  const t=ymd(new Date()),n=new Date(),cur=aMon(t),add=(s,x)=>{const d=dD(s);d.setDate(d.getDate()+x);return ymd(d);};
+  return K.p==="w"?[cur,t]:K.p==="m"?[t.slice(0,7)+"-01",t]:K.p==="pm"?[ymd(new Date(n.getFullYear(),n.getMonth()-1,1)),ymd(new Date(n.getFullYear(),n.getMonth(),0))]:K.p==="c"?[K.a,K.b]:[add(cur,-7),add(cur,-1)];
+}
+function rankRows(recs,by){
+  const G={};
+  recs.forEach(x=>{const nm=String(x.r.name||"").trim(),k=by==="un"?x.u:x.u+"|"+x.no+"|"+nm,g=G[k]=G[k]||{u:x.u,no:x.no,name:nm,t:0,ds:new Set(),ns:new Set()};g.t+=dTotal(x.r);g.ds.add(x.d);g.ns.add(x.no);});
+  return Object.values(G).map(g=>{const n=unitDists(g.u).length;return Object.assign(g,{days:g.ds.size,filled:g.ns.size,n,avg:Math.round(g.t/Math.max(1,by==="un"?n:g.ds.size)*10)/10});})
+    .sort((a,b)=>by==="un"?b.avg-a.avg||b.t-a.t:b.t-a.t||b.avg-a.avg);
+}
+function rankCard(){
+  const K=S._rk=S._rk||{p:"pw",u:"all",by:"ex",a:"",b:""},units=S.units.filter(x=>!x.isAdmin&&!x.disabled&&unitDists(x.code).length);
+  const d=mk("details","mdet");d.style.margin="14px 0 0";
+  d.innerHTML="<summary>Хэн хамгийн их ажилласан<span class='mmeta'>· зөвхөн админд харагдана</span><span class='mchev'>▾</span></summary><div class='mbody'><div class='dctl'></div><div class='rkb'></div></div>";
+  const ctl=d.querySelector(".dctl"),box=d.querySelector(".rkb");let run=0;
+  const sel=(lab,ops,v,fn)=>{const e=mk("select");e.setAttribute("aria-label",lab);e.innerHTML=ops;e.style.maxWidth="100%";e.value=v;e.onchange=()=>{fn(e.value);draw();};ctl.appendChild(e);return e;};
+  const op=L=>L.map(([v,l])=>"<option value='"+v+"'>"+esc(l)+"</option>").join("");
+  sel("Хугацаа",op([["pw","Өнгөрсөн 7 хоног"],["w","Энэ 7 хоног"],["m","Энэ сар"],["pm","Өнгөрсөн сар"],["c","Өдрөө сонгох"]]),K.p,v=>{if(v==="c"&&!K.a)[K.a,K.b]=rankRange(K);K.p=v;});
+  const dt=["a","b"].map((k,i)=>{const e=mk("input");e.type="date";e.max=ymd(new Date());e.setAttribute("aria-label",i?"Дуусах өдөр":"Эхлэх өдөр");e.onchange=()=>{K[k]=e.value;draw();};ctl.appendChild(e);return e;});
+  sel("Нэгж",op([["all","Бүх нэгж"],["g:niislel","Нийслэл"],["g:aimag","Аймгууд"],["g:bank","Банкны газар"]])+"<optgroup label='Нэгжээр'>"+op(units.map(u=>[u.code,u.code+" · "+unitNm(u.code)]))+"</optgroup>",K.u,v=>{K.u=v;});
+  const bs=sel("Харах байдал",op([["ex","Шийдвэр гүйцэтгэгчээр"],["un","Нэгжээр"]]),K.by,v=>{K.by=v;});
+  async function draw(all){
+    const id=++run,one=K.u!=="all"&&!K.u.startsWith("g:"),by=one?"ex":K.by;
+    dt.forEach((e,i)=>{e.style.display=K.p==="c"?"":"none";e.value=K[i?"b":"a"]||"";});bs.style.display=one?"none":"";
+    const [a,b]=rankRange(K),msg=t=>{box.innerHTML="<div class='empty'>"+t+"</div>";};
+    if(!a||!b)return msg("Эхлэх, дуусах өдрөө сонгоно уу.");
+    if(a>b)return msg("Эхлэх өдөр дуусах өдрөөс хойш байна.");
+    if(dDays(a,b).length>RK_MAX)return msg("Нэг удаад 3 сар хүртэлх хугацаа сонгоно уу.");
+    msg("Ачаалж байна…");
+    const codes=units.filter(u=>K.u==="all"||(one?u.code===K.u:unitGroup(u)===K.u.slice(2))).map(u=>u.code);
+    const {recs,err}=await rankLoad(codes,a,b);if(id!==run)return;
+    const L=rankRows(recs,by),N=codes.reduce((s,u)=>s+unitDists(u).length,0),F=new Set(recs.map(x=>x.u+"|"+x.no)).size;
+    let h=(err?"<div class='dalert r'>"+err+" нэгжийн мэдээг уншиж чадсангүй. Дахин оролдоно уу.</div>":"")+"<p class='dz' style='margin:0 0 10px'>"+ymdMn(a)+"–"+ymdMn(b)+". Нийт "+N+" тойргоос "+F+" нь мэдээ ирүүлсэн. Өдрийн мэдээнд бичсэн ажиллагааны тоо бөгөөд ажлын чанарыг харуулахгүй.</p>";
+    if(!L.length)h+="<div class='empty'>Энэ хугацаанд мэдээ алга.</div>";
+    else{const V=all===true?L:L.slice(0,RK_TOP);
+      h+="<div class='tw'><table class='dtbl'><thead><tr>"+(by==="un"?"<th>Нэгж</th><th>1 тойрогт ногдох</th><th>Нийт ажиллагаа</th><th>Мэдээ ирүүлсэн тойрог</th>":"<th>Шийдвэр гүйцэтгэгч</th><th>Нийт ажиллагаа</th><th>Мэдээ ирүүлсэн өдөр</th><th>Өдрийн дундаж</th>")+"</tr></thead><tbody>"
+        +V.map((x,i)=>"<tr><td style='white-space:normal;min-width:150px'>"+(i+1)+". "+(by==="un"?esc(unitNm(x.u)||x.u)+"</td><td><b>"+x.avg+"</b></td><td>"+x.t+"</td><td>"+x.filled+"/"+x.n:esc(x.name||"Нэргүй")+" <span class='dz'>· "+esc(unitNm(x.u)||x.u)+", "+esc(x.no)+"-р тойрог</span></td><td><b>"+x.t+"</b></td><td>"+x.days+"</td><td>"+x.avg)+"</td></tr>").join("")+"</tbody></table></div>";}
+    box.innerHTML=h;
+    if(all!==true&&L.length>RK_TOP){const m=mk("button","btn bx");m.style.marginTop="10px";m.textContent="Бүгдийг харах ("+L.length+")";m.onclick=()=>draw(true);box.appendChild(m);}
+  }
+  d.addEventListener("toggle",()=>{if(d.open)draw();});
+  return d;
+}
+
 // ---------- Нүүр: «Энэ 7 хоногт» — өдрийн мэдээнээс шууд (админ: улс, ахлах шийдвэр гүйцэтгэгч: нэгж, шийдвэр гүйцэтгэгч: өөрийн тойрог) ----------
 async function homeLive(sec){
   const t=ymd(new Date()),cur=aMon(t),pm=(()=>{const d=dD(cur);d.setDate(d.getDate()-7);return ymd(d);})(),ex=isExec(),adm=S.user.isAdmin;
   const scope=adm?"Улсын дүн":ex?(S.user.person.no+"-р тойрог"):unitNm(S.user.code);
   sec.innerHTML="<div class='hsec-h'><div><h2>Энэ 7 хоногт</h2><p class='hsub'>Өдрийн мэдээнээс шууд</p></div><span class='asof'>"+aWkLab(cur)+" · "+esc(scope)+"</span></div><div class='hcard empty'>⏳ Ачаалж байна…</div>";
-  const recs=[];let exp=0,R={comp:[],disc:[]};
+  const recs=[];let exp=0,bad=0,R={comp:[],disc:[]};
   const wd=(a,b)=>dDays(a,b).filter(dWork);
   const curDays=(()=>{const ds=wd(cur,t).filter(d=>d<t);return ds.length?ds:[t];})();
   try{
@@ -6873,11 +6931,11 @@ async function homeLive(sec){
     else{
       const units=adm?S.units.filter(x=>!x.isAdmin&&!x.disabled&&unitDists(x.code).length):[{code:S.user.code}];
       if(adm&&S._hlC&&Date.now()-S._hlC.ts<300000){recs.push(...S._hlC.recs);exp=S._hlC.exp;R=S._hlC.R;}
-      else{await Promise.all(units.map(async x=>{let D={},G={};try{[D,G]=await Promise.all([dQuery("daily/"+x.code,pm,t),dbGet("dreg/"+x.code).then(v=>v||{})]);}catch{}
+      else{await Promise.all(units.map(async x=>{let D={},G={};try{[D,G]=await Promise.all([dQuery("daily/"+x.code,pm,t),dbGet("dreg/"+x.code).then(v=>v||{})]);}catch{bad++;}
           Object.entries(D||{}).forEach(([d,day])=>Object.entries(dObj(day)).forEach(([no,r])=>{if(r&&r.v!==undefined)recs.push({d,r,u:x.code,no});}));
           const nos=unitDists(x.code).map(String);curDays.forEach(d=>nos.forEach(n=>{if(!dAbsOn(G.abs,n,d))exp++;}));
           R.comp.push(...aList(G,"comp"));R.disc.push(...aList(G,"disc"));}));
-        if(adm)S._hlC={ts:Date.now(),recs:recs.slice(),exp,R};}
+        if(adm)S._hlC={ts:Date.now(),recs:recs.slice(),exp,R,pm,t,bad};}
     }
   }catch(e){sec.querySelector(".hcard").textContent="Уншиж чадсангүй";return;}
   const C=recs.filter(x=>x.d>=cur),P=recs.filter(x=>x.d<cur);
@@ -6895,20 +6953,9 @@ async function homeLive(sec){
   if(ex)h+=card("⚖️","Шүүх хуралдаан",S_(C,"n19"),"энэ 7 хоногт оролцсон");
   else{const oc=R.comp.filter(r=>!r.rd).length,od=R.disc.filter(r=>r.st!=="Шийдвэрлэсэн").length;h+=card("📨","Хянагдаж буй",oc+" · "+od,"өргөдөл, гомдол (нэгжид шууд) · сахилгын шалгалт",oc+od?"#7A5A12":"");}
   h+="</div>";
-  // 🏆 Өнгөрсөн 7 хоногийн манлай — админ тооцоолж config/kpi/top-д хадгална, бусад нь уншина
-  let top=(S.kpi||{}).top||null;
-  if(adm&&P.length){const U={},E={};const wdN=Math.max(1,wd(pm,(()=>{const d=dD(pm);d.setDate(d.getDate()+6);return ymd(d);})()).length);
-    P.forEach(x=>{const tt=dTotal(x.r);U[x.u]=(U[x.u]||0)+tt;const k=x.u+"|"+x.no;E[k]=E[k]||{u:x.u,no:x.no,name:x.r.name||"",t:0};E[k].t+=tt;if(x.r.name)E[k].name=x.r.name;});
-    const units=Object.entries(U).map(([u,t])=>({u,name:unitNm(u),avg:Math.round(t/Math.max(1,unitDists(u).length)/wdN*10)/10})).filter(x=>x.avg>0).sort((a,b)=>b.avg-a.avg).slice(0,3);
-    const execs=Object.values(E).filter(x=>x.t>0).sort((a,b)=>b.t-a.t).slice(0,5).map(x=>Object.assign(x,{un:unitNm(x.u)}));
-    top={wk:pm,units,execs,ts:Date.now()};S.kpi=Object.assign({},S.kpi||{},{top});try{await dbSet("config/kpi/top",top);}catch(e){console.warn("[SGA top]",e);}}
-  if(top&&((top.units||[]).length||(top.execs||[]).length)){
-    const md=["1.","2.","3.","4.","5."];
-    h+="<div class='hcard' style='margin-top:14px;padding:18px'><div style='font-family:Montserrat,Inter,sans-serif;font-size:17px;font-weight:800;margin-bottom:10px'>🏆 Өнгөрсөн 7 хоногийн манлай <span class='dz' style='font-weight:400'>("+aWkLab(top.wk)+")</span></div><div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px'>"
-      +"<div><div class='dz' style='margin-bottom:6px'>Нэгж — 1 тойрогт өдөрт ногдох ажиллагаагаар</div>"+(top.units||[]).map((x,i)=>"<div style='display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #ECE8DF'><span>"+md[i]+" "+esc(x.name||x.u)+"</span><b>"+x.avg+"</b></div>").join("")+"</div>"
-      +"<div><div class='dz' style='margin-bottom:6px'>Шийдвэр гүйцэтгэгч — нийт ажиллагаагаар</div>"+(top.execs||[]).map((x,i)=>"<div style='display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #ECE8DF'><span>"+md[i]+" "+esc(x.name||"")+" <span class='dz'>· "+esc(x.un||x.u)+", "+esc(x.no)+"-р тойрог</span></span><b>"+x.t+"</b></div>").join("")+"</div></div></div>";}
   h+="<p class='dz' style='margin-top:8px'>Шийдвэр гүйцэтгэгчдийн өдрийн мэдээнээс автоматаар тооцов. Албан ёсны биелэлтийн тоо дээрх хэсэгт (7 хоногийн танилцуулгаас) байна.</p>";
   sec.innerHTML=sec.querySelector(".hsec-h").outerHTML+h;
+  if(adm){sec.appendChild(rankCard());if(S._kpiTop&&!SGA_TEST){S._kpiTop=0;dbSet("config/kpi/top",null).catch(()=>{S._kpiTop=1;});}}
 }
 
 // ---------- Ахлах шийдвэр гүйцэтгэгч: «📋 Миний хийх ажил» — юуг хэзээ бөглөх, одоогийн төлөв ----------
