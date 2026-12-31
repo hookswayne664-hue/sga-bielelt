@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ШГА Биелэлт"><meta name="theme-color" content="#12264A"><link rel="manifest" href="../manifest.json"><link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ШГА Биелэлт"><meta name="theme-color" content="#12264A"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="../icon-192.png">
 <script>/* Туршилтын хувилбарын санах ойг жинхэнэ сайтынхаас тусгаарлана */if(/\/test\/?/.test(location.pathname)){try{const P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem;P.getItem=function(k){return g.call(this,"sgatest:"+k)};P.setItem=function(k,v){return st.call(this,"sgatest:"+k,v)};P.removeItem=function(k){return rm.call(this,"sgatest:"+k)};}catch(e){}}
 window.__bip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.__bip=e;document.querySelectorAll(".instbtn").forEach(b=>b.hidden=false);document.querySelectorAll(".instalt").forEach(b=>b.hidden=true);});addEventListener("appinstalled",()=>{window.__bip=null;document.querySelectorAll(".instbtn").forEach(b=>{b.hidden=false;b.disabled=true;b.textContent="Суулгалаа — утасныхаа дэлгэцээс нээнэ үү";});});if("serviceWorker"in navigator&&/^https?:/.test(location.protocol)&&!/\/test\/?/.test(location.pathname))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 function linstOpen(){const d=document.querySelector("#linst details");if(d)d.open=true;}
@@ -1271,7 +1271,7 @@ function doLogout(){
   const _bio=(()=>{try{return JSON.parse(localStorage.getItem("sga_bio")||"null");}catch{return null;}})(),_cu=_authMod&&_authMod.auth.currentUser;
   arcExit();S.viewYear=null;S.user=null;S._myY=null;S._myYr=null;stopChat();S.unread=0;obBadge();fillLanding();
   // Утсанд шийдвэр гүйцэтгэгчийн эрхийг SOS-д зориулж үлдээнэ (нэвтрэх хуудаснаас дохио явуулна); мэдээ үзэх, бөглөхөд нууц үг хэвээр шаардана
-  const _sw=sosMem(),_sk=!!(_sw&&_cu&&_cu.email===_sw.em&&sosTouch());if(!_sk)sosKeep(null);
+  const _sw=sosMem(),_sk=!!(_sw&&_cu&&_cu.email===_sw.em&&sosTouch());if(!_sk)sosKeep(null);if(!sosTouch())pushStop(true);
   if(_authMod&&!_sk&&!(_bio&&_cu&&_cu.email===_bio.email)){try{_authMod.signOut(_authMod.auth);}catch{}}
   setTimeout(()=>{try{bioBtn();}catch{}},50);
   document.getElementById("LP").style.display="flex";
@@ -2150,6 +2150,7 @@ function tHome(c){
     +"<div style='display:flex;gap:10px;flex-wrap:wrap;align-items:center'>"+(!(S.activePlans||[]).length?"":"<span class='chipw'>⏱ Сарын мэдээ илгээхэд <b>"+(dl===0?"өнөөдөр":dl+" хоног")+"</b>"+(dl===0?" эцсийн өдөр":" үлдлээ")+"</span>")
     +(isA?"":"<button class='btn bp' id='h_go'>Мэдээ оруулах</button>")+"</div></div>");
   if(!isA&&!isExec()&&typeof aDeadlineBanner==="function"){const db=mk("div");wrap.appendChild(db);aDeadlineBanner(db,S.user.code);}
+  if(isA&&SGA_TEST){const d=mk("div","card");d.id="pu_try";d.innerHTML="<h2 style='margin-bottom:4px'>🚨 SOS мэдэгдлийг энэ төхөөрөмж дээр турших</h2><p class='dlead'>Зөвхөн туршилтын хуудсанд харагдана. Жинхэнэ сайтад ахлахын «Миний хийх ажил» хэсэгт байна.</p><div style='margin-top:12px'></div>";wrap.appendChild(d);pushCard(mk("div"),d.lastElementChild,S.user.code,{},{});}
   const go=wrap.querySelector("#h_go");if(go)go.onclick=()=>renderTab("data");
   // --- Албаны үзүүлэлт ---
   const k=kpiObj();const hasK=k.cats.some(x=>num(x.done)!=null&&num(x.all));const hasW=k.weekly.items.some(x=>x.value!=="");
@@ -7051,6 +7052,7 @@ async function aDeadlineBanner(box,u){
   const M=t.slice(0,7),pM=(()=>{const d=new Date(now.getFullYear(),now.getMonth()-1,1);return ymd(d).slice(0,7);})();
   if(Object.keys(st).length&&!st[pM])out.push("<div class='dalert r' style='display:flex;gap:10px;align-items:center;flex-wrap:wrap'>🏢 <span>"+pM.replace("-",".")+" сарын орон тооны мэдээ баталгаажаагүй байна.</span>"+go("4","Баталгаажуулах")+"</div>");
   if(now.getDate()>=25&&!st[M])out.push("<div class='dalert' style='display:flex;gap:10px;align-items:center;flex-wrap:wrap'>🏢 <span>Энэ сарын (<b>"+M.replace("-",".")+"</b>) орон тоог сарын эцэс хүртэл баталгаажуулна уу.</span>"+go("4","Баталгаажуулах")+"</div>");
+  if(PUSH_U&&sosTouch()&&!pushOnFor(u))out.push("<div class='dalert' style='display:flex;gap:10px;align-items:center;flex-wrap:wrap'>🔔 <span>Энэ утсанд <b>SOS мэдэгдэл</b> асаагаагүй байна. Асаавал апп хаалттай үед ч ирнэ.</span>"+go("h","Асаах")+"</div>");
   if(!out.length)return;
   box.className="rise d1";box.style.margin="0 0 16px";box.innerHTML=out.join("");
   box.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{S._aSec=b.dataset.go;if(b.dataset.go==="1")S._aWk=prev;renderTab("daily");});
@@ -7212,7 +7214,7 @@ function sosWho(){ // нэвтэрсэн бол тухайн хүн, нэвтр�
   const x=S.user.person,w={u:S.user.code,no:String(x.no),nm:x.name||""};return m&&m.u===w.u&&m.no===w.no?Object.assign({},m,w):w;
 }
 async function sosSet(u){ // нэвтрэх бүрд: шийдвэр гүйцэтгэгчийг утсанд санана, өөр эрхээр нэвтэрвэл өмнөхийг арилгана
-  const cu=_authMod&&_authMod.auth.currentUser;if(!cu||!u.person||(u.person.role||"exec")!=="exec"){sosKeep(null);return;}
+  pushWho(u);const cu=_authMod&&_authMod.auth.currentUser;if(!cu||!u.person||(u.person.role||"exec")!=="exec"){sosKeep(null);return;}
   const o=sosMem(),w={u:u.code,no:String(u.person.no),nm:u.person.name||"",em:cu.email};if(o&&o.em===w.em){w.ph=o.ph;w.pn=o.pn;}sosKeep(w);
   try{sosPh(w,await dbGet("config/people/"+w.u+"/"+w.no+"/sos"));}catch{}
 }
@@ -7266,21 +7268,26 @@ async function sosFire(){
   ov.innerHTML="<div style='background:#fff;border-radius:10px;max-width:420px;width:100%;padding:20px;text-align:center;margin:auto'><div style='font-size:40px;line-height:1.2;color:#7A2232'>🚨</div><h2 style='margin:4px 0 2px;color:#7A2232'>SOS дохио</h2><div style='font-weight:700;margin-bottom:8px'>"+esc(w.no+"-р тойрог, "+w.nm)+"</div><div id='sos_st' role='status' style='font-size:15px;line-height:1.5;color:#2F3A50'></div><div id='sos_lc' style='font-size:14px;line-height:1.5;color:#465066;margin:6px 0 4px'></div><div id='sos_tl'></div>"
    +"<a href='tel:102' style='"+B+"background:#1B2740;color:#fff'>🚓 102 — Цагдаа</a><button id='sos_x' class='btn bx' style='margin-top:6px;width:100%;padding:12px'>Хаах</button></div>";
   document.body.appendChild(ov);try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch{}
-  const $=s=>ov.querySelector(s);let ph=null,pos=null,sent=null,at=0,busy=false,over=false,wid=null,ge=0,se="",T=null;
+  const $=s=>ov.querySelector(s);let ph=null,pos=null,sent=null,at=0,busy=false,over=false,wid=null,ge=0,se="",T=null,pn=0,pl=null,pa=0,pb=false,pf=0;
   const sms=()=>{const x=$("#sos_sms");if(x)x.href="sms:"+ph+"?body="+encodeURIComponent("🚨 SOS! "+w.no+"-р тойрог, "+w.nm+". Тусламж хэрэгтэй."+(pos?" Байршил: "+sosMap(pos):""));};
   const tel=(q,nm)=>{q=sosTel(q);if(q===ph)return;ph=q;$("#sos_tl").innerHTML=ph?"<a href='tel:"+ph+"' style='"+B+"background:#2E6448;color:#fff'>📞 Ахлах руу залгах<br><span style='font-size:13px;font-weight:600'>"+esc((nm?nm+" · ":"")+q)+"</span></a><a id='sos_sms' href='#' style='"+B+"background:#1F3A69;color:#fff'>💬 Байршилтай SMS илгээх</a>":"<div class='dalert' style='text-align:left;margin-top:8px'>Ахлах шийдвэр гүйцэтгэгчийн утас бүртгэгдээгүй байна.</div>";sms();};
   const show=()=>{
-    $("#sos_st").innerHTML=sent?"✅ <b>Ахлахад дохио илгээгдлээ ("+sosHM(rec.ts)+")</b><br>Ахлах сайтаа нээгээгүй байж магадгүй тул заавал залгана уу."
+    $("#sos_st").innerHTML=sent?"✅ <b>Ахлахад дохио илгээгдлээ ("+sosHM(rec.ts)+")</b><br>"+(pn?"Ахлахын утас руу мэдэгдэл явлаа. Хараагүй байж магадгүй тул заавал залгана уу.":"Ахлах сайтаа нээгээгүй байж магадгүй тул заавал залгана уу.")
       :se==="test"?"<b>Туршилтын хувилбар тул дохио илгээгдээгүй.</b>":se==="auth"?"⚠️ <b>Энэ утасны нэвтрэлт хүчингүй болсон тул сайтаар илгээгдсэнгүй.</b> Доорх товчоор шууд залгана уу."
       :se?"⚠️ <b>Интернэтгүй, эсвэл сүлжээ удаан тул дохио хараахан илгээгдээгүй.</b> Доорх товчоор шууд залгана уу. Энэ цонхыг хаахгүй бол өөрөө дахин илгээнэ.":"⏳ Ахлахад дохио илгээж байна...";
     $("#sos_lc").innerHTML=pos?"📍 <a href='"+sosMap(pos)+"' target='_blank' rel='noopener' style='color:#12264A;font-weight:600'>Байршил</a> "+(sent&&sent.lt?"илгээгдлээ":"тодорхойлогдлоо")+" (±"+pos.acc+" м, "+sosHM(pos.lt)+")"+(sent&&sent.lt?"<br>Энэ цонх нээлттэй үед байршил шинэчлэгдсээр байна.":"")
       :ge===1?"⚠️ Байршлын зөвшөөрөл хаалттай тул байршилгүй явна. Хаана байгаагаа утсаар хэлнэ үү.":ge?"⚠️ Байршил хараахан олдоогүй, дахин хайж байна.":"⏳ Байршил тодорхойлж байна...";};
   const need=()=>!sent||(pos&&(!sent.lt||(pos.lt>sent.lt&&(sosFar(pos,sent)>20||pos.acc<sent.acc*.7||pos.lt-sent.lt>6e4))));
+  // Ахлахын утсанд мэдэгдэл: эхний дохио, байршил олдмогц дахин, хол шилжвэл минутад нэгээс олонгүй. Цонх хаагдсан ч эхлүүлснээ дуусгана.
+  const push=async()=>{
+    if(!PUSH_U||SGA_TEST||pb||!sent||pf>5||(pl&&!(sent.lt&&!pl.lt)&&!(sent.lt>pl.lt&&Date.now()-pa>6e4&&sosFar(sent,pl)>50)))return;
+    pb=true;const o=sent;try{const r=await pushApi({a:"sos",t:await pushTok(),u:w.u,no:w.no,d:path.split("/")[2]});pl=o;pa=Date.now();pn=r.ok;pf=0;if(!over)show();}catch{pf++;}
+    pb=false;if(pf||(sent.lt&&!pl.lt))setTimeout(push,pf*3000);};
   const tick=async()=>{clearTimeout(T);if(over||busy||se==="auth"||se==="test")return;
     if(need()&&(!sent||!sent.lt||Date.now()-at>8000)){busy=true;const o=Object.assign({},rec,pos||{}),slow=setTimeout(()=>{if(!sent&&!over){se="net";show();}},8000);
-      try{await sosPut(w,path,o);sent=o;at=Date.now();se="";}catch(e){se=e&&e.test?"test":e&&((e.status&&e.status<500&&e.status!==429)||(/^auth\//.test(e.code||"")&&!/network/.test(e.code)))?"auth":"net";}
+      try{await sosPut(w,path,o);sent=o;at=Date.now();se="";push();}catch(e){se=e&&e.test?"test":e&&((e.status&&e.status<500&&e.status!==429)||(/^auth\//.test(e.code||"")&&!/network/.test(e.code)))?"auth":"net";}
       clearTimeout(slow);busy=false;if(over)return;show();}
-    T=setTimeout(tick,sent&&!sent.lt&&pos?100:4000);};
+    if(pl)push();T=setTimeout(tick,sent&&!sent.lt&&pos?100:4000);};
   const take=x=>{if(over)return;const c=x.coords,q=+x.timestamp,n={lat:+c.latitude.toFixed(6),lng:+c.longitude.toFixed(6),acc:Math.round(c.accuracy),lt:q>1.5e12&&q<Date.now()+6e4?Math.round(q):Date.now()};
     if(pos&&(n.lt<pos.lt||(n.acc>pos.acc*3&&n.lt-pos.lt<6e4)))return;pos=n;ge=0;sms();show();tick();};
   $("#sos_x").onclick=e=>{const b=e.currentTarget;if(!sent&&se!=="test"&&se!=="auth"&&b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="Дохио илгээгдээгүй байна. Хаах бол дахин дарна уу";return;}
@@ -7337,7 +7344,7 @@ async function sosPoll(){
 function sosRec(r){return {no:r.no,name:r.name||"",ts:r.ts,lat:r.lat||null,lng:r.lng||null,acc:r.acc||null,lt:r.lt||null};}
 function sosAlert(st,id,r){
   const age=Date.now()-r.ts;
-  try{if("Notification"in window&&Notification.permission==="granted")new Notification("🚨 SOS — "+r.no+"-р тойрог",{body:(r.name||"")+" · "+new Date(r.ts).toLocaleTimeString("mn-MN"),requireInteraction:true});}catch{}
+  try{if(!pushOnFor(st.u)&&"Notification"in window&&Notification.permission==="granted")new Notification("🚨 SOS — "+r.no+"-р тойрог",{body:(r.name||"")+" · "+new Date(r.ts).toLocaleTimeString("mn-MN"),requireInteraction:true});}catch{}
   let beep=null;if(age<6*3600e3)try{const ac=window._sosAC||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();beep=setInterval(()=>{const o=ac.createOscillator(),g=ac.createGain();o.type="square";o.frequency.value=880;g.gain.value=.35;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.35);},700);}catch{}
   const ov=document.createElement("div");ov.id="sosal_"+id;ov.style.cssText="position:fixed;inset:0;z-index:100002;background:rgba(127,29,29,.9);display:flex;padding:18px;overflow:auto";const h=sosLoc(r);
   ov.innerHTML="<div style='background:#fff;border-radius:10px;max-width:460px;width:100%;padding:24px;text-align:center;margin:auto'><div style='font-size:52px;color:#7A2232'>🚨</div><h2 style='color:#7A2232;margin:4px 0'>SOS дохио ирлээ</h2><div style='font-size:18px;margin:8px 0'><b>"+esc(r.no)+"-р тойрог</b> · "+esc(r.name||"")+"</div><div class='dz'>"+ymd(new Date(r.ts)).replace(/-/g,".")+" "+sosHM(r.ts)+(age>9e5?". Таны сайт хаалттай байхад ирсэн.":"")+"</div><div class='sosloc'>"+h+"</div>"
@@ -7355,15 +7362,70 @@ function sosList(){ // «Миний хийх ажил» дээрх сүүлий�
 function sosCell(r){return r.lat?"<a href='"+sosMap(r)+"' target='_blank' rel='noopener' style='color:#12264A;font-weight:600'>Газрын зураг</a> <span class='dz'>"+(r.acc?"±"+r.acc+" м, ":"")+sosHM(r.lt||r.ts)+"</span>":"—";}
 try{sosUI();}catch{}setInterval(()=>{try{sosUI();}catch{}},1500);
 setInterval(()=>{sosPoll();},20000);setTimeout(()=>{sosPoll();},5000);
+// ---------- 🔔 SOS мэдэгдэл: ахлахын утас, компьютерт апп хаалттай үед ч очно (Web Push) ----------
+// Төхөөрөмж бүр: dreg/<нэгж>/push/<id> = {e,p,a,n,ts} → config/people/<нэгж>/<тойрог>/push руу {e,p,a} хуулагдана (илгээгч зөвхөн өөрийнхөө бүртгэлийг уншина).
+// Дамжуулагч: tools/sos-push.gs. Агуулгыг хүсэлтээс биш, хадгалагдсан SOS бичлэгээс авна. Мэдэгдлийн бичвэрийг sw.js бүрдүүлнэ.
+const PUSH_U="https://script.google.com/macros/s/AKfycbwjF_peGGVFAbzb9GklamgJlzk1KNPO_P7lZiM-mWN_E5bb_Eu3uZgd_IqGES5UQ693/exec",PUSH_M="sga_push";
+function pushMem(){try{return JSON.parse(localStorage.getItem(PUSH_M)||"null");}catch{return null;}}
+function pushPerm(){try{return Notification.permission;}catch{return "none";}}
+function pushOnFor(u){const m=pushMem();return !!(m&&m.u===u&&pushPerm()==="granted");}
+async function pushApi(o){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),25000);
+  try{const j=await(await fetch(PUSH_U,Object.assign({signal:ac.signal},o?{method:"POST",body:JSON.stringify(o)}:{}))).json();if(!j||j.ok<0)throw new Error(j&&j.e||"push");return j;}finally{clearTimeout(tm);}}
+async function pushTok(){const A=await authMod(),cu=A.auth.currentUser;if(!cu)throw new Error("auth");return cu.getIdToken();}
+async function pushReg(){ // ready биш: туршилтын хуудсыг жинхэнэ сайтын ажилтан удирдаж байж болно
+  const g=await navigator.serviceWorker.register("sw.js");try{await g.update();}catch{}
+  const w=g.installing||g.waiting;if(w&&w.state!=="activated")await new Promise(r=>{w.addEventListener("statechange",()=>{if(w.state==="activated"||w.state==="redundant")r();});setTimeout(r,8000);});return g;}
+async function pushSub(){const g=await pushReg();let s=await g.pushManager.getSubscription();if(!s)s=await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:(await pushApi()).k});
+  const j=s.toJSON();return {a:j.keys.auth,e:j.endpoint,p:j.keys.p256dh};}
+async function pushStop(keep){ // keep: компьютерээс гарахад түр зогсоож, дахин нэвтрэхэд сэргээнэ
+  if(!pushMem())return;if(!keep)try{localStorage.removeItem(PUSH_M);}catch{}
+  try{const g=await navigator.serviceWorker.getRegistration("sw.js"),s=g&&await g.pushManager.getSubscription();if(s)await s.unsubscribe();}catch{}
+}
+function pushWho(u){const m=pushMem();if(m&&(u.person||u.code!==m.u))pushStop();} // энэ төхөөрөмжид өөр эрхээр нэвтэрвэл өмнөх нэгжийн мэдэгдэл зогсоно
+async function pushStore(u,ppl){
+  const m=pushMem(),s=await pushSub();if(SGA_TEST)return s;const P="dreg/"+u+"/push",R=dObj(await dbGet(P)),o=R[m.id];
+  if(!o||o.e!==s.e||o.a!==s.a||o.p!==s.p||Date.now()-(o.ts||0)>6048e5){R[m.id]=Object.assign({n:sosTouch()?"утас":"компьютер",ts:Date.now()},s);await dbSet(P+"/"+m.id,R[m.id]);}
+  await pushSync(u,R,ppl);return s;}
+async function pushSync(u,R,ppl){ // 150 хоног нээгээгүй төхөөрөмжийг хасна, хамгийн ихдээ 10
+  const E=new Set(),L=Object.entries(dObj(R)).filter(([,x])=>x&&x.e&&Date.now()-(x.ts||0)<1296e7).sort((a,b)=>b[1].ts-a[1].ts).filter(([,x])=>!E.has(x.e)&&E.add(x.e)).slice(0,10).sort((a,b)=>a[0]<b[0]?-1:1);
+  const o=L.length?Object.fromEntries(L.map(([k,x])=>[k,{a:x.a,e:x.e,p:x.p}])):null,js=JSON.stringify(o);
+  for(const [no,pr] of Object.entries(dObj(ppl)))if(pr&&pr.email&&JSON.stringify(pr.push||null)!==js){await dbSet("config/people/"+u+"/"+no+"/push",o);pr.push=o;}}
+async function pushTest(s){const r=await pushApi({a:"test",t:await pushTok(),s:s||await pushSub()});if(!r.ok)throw new Error("push");}
+async function pushStart(u,ppl){
+  if(await Notification.requestPermission()!=="granted")return false;
+  const was=pushMem();try{localStorage.setItem(PUSH_M,JSON.stringify({u,id:was&&was.u===u&&was.id||"d"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}));
+    const s=await pushStore(u,ppl);try{await pushTest(s);toast("✅ Мэдэгдэл асаалттай. Жишээ мэдэгдэл одоо ирнэ","ts");}catch{toast("Мэдэгдэл асаалттай. Харин жишээ мэдэгдлийг илгээж чадсангүй, «Турших» товчийг дарж үзнэ үү","tw");}
+    return true;}catch(e){if(!was)await pushStop();throw e;}
+}
+function pushCard(w,box,u,R,ppl){
+  const D=sosTouch()?"утсанд":"компьютерт",P=pushPerm(),ios=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone,can=!!PUSH_U&&"serviceWorker"in navigator&&"PushManager"in window&&P!=="none",on=can&&pushOnFor(u);
+  const re=()=>{if(box.isConnected)pushCard(w,box,u,R,ppl);},fail=e=>toast(e&&e.name==="NotAllowedError"?"Энэ төхөөрөмж мэдэгдлийг зөвшөөрсөнгүй":"Мэдэгдэл асааж чадсангүй. Интернэтээ шалгаад дахин дарна уу","te");
+  let n=document.getElementById("sos_pn");if(n)n.remove();if(!PUSH_U){box.innerHTML="";return;}
+  if(on){
+    box.innerHTML="<div>🔔 <b>Энэ "+D+" SOS мэдэгдэл асаалттай.</b> Апп хаалттай үед ч ирнэ.</div><div style='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px'><button class='btn bx' id='pu_t'>Турших</button><button class='btn bx' id='pu_x'>Мэдэгдлийг болиулах</button></div>";
+    const t=box.querySelector("#pu_t"),x=box.querySelector("#pu_x");
+    t.onclick=async()=>{t.disabled=true;try{await pushTest();toast("✅ Жишээ мэдэгдэл илгээлээ","ts");}catch{toast("Жишээ мэдэгдэл илгээж чадсангүй. Дахин оролдоно уу","te");}t.disabled=false;};
+    x.onclick=async()=>{if(x.dataset.ok!=="1"){x.dataset.ok="1";x.textContent="Болиулах уу? Дахин дарна уу";return;}x.disabled=true;const id=pushMem().id;
+      if(!SGA_TEST)try{await dbSet("dreg/"+u+"/push/"+id,null);delete R[id];await pushSync(u,R,ppl);}catch(e){x.disabled=false;toast("Болиулж чадсангүй. Интернэтээ шалгана уу","te");return;}
+      await pushStop();toast("Энэ "+D+" SOS мэдэгдэл ирэхгүй боллоо","tw");re();};
+    if(!pushCard.k){pushCard.k=1;pushStore(u,ppl).catch(e=>console.warn("[SGA] push",e)).finally(()=>{pushCard.k=0;});}
+    return;
+  }
+  const off=P==="denied"?"⚠️ Энэ "+D+" мэдэгдэл хаалттай байна. "+(sosTouch()?"Утасныхаа":"Хөтчийнхөө")+" тохиргооноос энэ сайтын мэдэгдлийг зөвшөөрнө үү."
+    :!can&&ios?"iPhone дээр SOS мэдэгдэл авахын тулд Safari-аар «Хуваалцах» → «Нүүр дэлгэцэнд нэмэх» гэж аппыг суулгаад, дэлгэц дээрх дүрснээс нь нээнэ үү.":!can?"Энэ хөтөч SOS мэдэгдэл дэмжихгүй. Chrome-оор нээнэ үү.":"";
+  const h=off?"<div>"+off+"</div>":"<button class='btn bp pu_on'>🔔 Энэ "+D+" SOS мэдэгдэл авах</button>";box.innerHTML=h;
+  if(sosTouch()){n=mk("div","dalert");n.id="sos_pn";n.style.margin="0 0 12px";n.innerHTML=off?h:"<b>SOS дохиог апп хаалттай үед ч авахын тулд</b> мэдэгдлийг нэг удаа зөвшөөрнө үү.<div style='margin-top:8px'>"+h+"</div>";w.insertBefore(n,w.firstChild);}
+  [box,n].forEach(z=>{const b=z&&z.querySelector(".pu_on");if(b)b.onclick=async()=>{b.disabled=true;try{await pushStart(u,ppl);}catch(e){console.warn("[SGA] push",e);fail(e);}re();};});
+  if(!SGA_TEST)pushSync(u,R,ppl).catch(e=>console.warn("[SGA] push sync",e));
+}
+try{navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.sos)sosPoll();});}catch{} // мэдэгдэл ирэхэд нээлттэй апп 20 секунд хүлээхгүй
 // Ахлах: «Миний хийх ажил» дээрх SOS утасны карт
 function aSosCard(w,u,R,ppl){
   const s=dObj(R.sos),card=mk("div","card");card.style.cssText+=";border-color:#DDBFC3";w.appendChild(card);
-  let np="denied";try{np="Notification"in window?Notification.permission:"unsupported";}catch{}
-  card.innerHTML="<h2 style='margin-bottom:4px'>🚨 SOS — яаралтай дохио</h2><p class='dlead'>Шийдвэр гүйцэтгэгч утасныхаа улаан SOS товчийг дарахад энд дуут дохио, байршил ирж, <b>доорх утас руу шууд залгах</b> товч гарна. Сайт нээлттэй үед 20 секунд тутам шалгана. Хаалттай байхад ирсэн дохио дараа нэвтрэхэд гарна.</p>"
+  card.innerHTML="<h2 style='margin-bottom:4px'>🚨 SOS — яаралтай дохио</h2><p class='dlead'>Шийдвэр гүйцэтгэгч утасныхаа улаан SOS товчийг дарахад энд дуут дохио, байршил ирж, <b>доорх утас руу шууд залгах</b> товч гарна. Мэдэгдэл асаасан утсанд апп хаалттай үед ч байршилтай мэдэгдэл очно.</p>"
    +"<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px'><input id='sos_nm' placeholder='Нэр (жишээ нь Б.Бат)' value='"+esc(s.nm||"")+"' style='flex:1;min-width:160px'><input id='sos_ph' inputmode='tel' placeholder='Утасны дугаар' value='"+esc(s.ph||"")+"' style='width:170px'><button class='btn bp' id='sos_sv'>💾 Хадгалах</button></div>"
-   +(np==="default"?"<button class='btn bx' id='sos_np' style='margin-top:10px'>🔔 Энэ компьютерт мэдэгдэл зөвшөөрөх</button>":np==="granted"?"<div class='dz' style='margin-top:8px'>🔔 Мэдэгдэл зөвшөөрөгдсөн</div>":"")+"<div id='soslst'></div>";sosList();
+   +"<div id='sos_pu' style='margin-top:12px'></div><div id='soslst'></div>";sosList();pushCard(w,card.querySelector("#sos_pu"),u,dObj(R.push),ppl);
   card.querySelectorAll("input").forEach(i=>i.style.cssText+=";padding:9px;border:1px solid #C9C2B3;border-radius:8px;font:inherit");
-  const npb=card.querySelector("#sos_np");if(npb)npb.onclick=async()=>{try{await Notification.requestPermission();}catch{}aSosCard.re&&aSosCard.re();};
   card.querySelector("#sos_sv").onclick=async()=>{const ph=card.querySelector("#sos_ph").value.trim(),nm=card.querySelector("#sos_nm").value.trim();
     if(ph&&sosTel(ph).length<6){toast("Утасны дугаараа шалгана уу","te");return;}const v=ph?{ph,nm,ts:Date.now()}:null;
     try{await dbSet("dreg/"+u+"/sos",v);await aSosSync(u,v,ppl);toast("✅ SOS утас хадгалагдаж, шийдвэр гүйцэтгэгчдэд хуваарилагдлаа","ts");}catch(e){toast("Хадгалж чадсангүй: "+(e&&e.message||e),"te");}};
