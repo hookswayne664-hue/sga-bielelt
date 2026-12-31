@@ -60,6 +60,11 @@ Owner does not read code. Decide the best option yourself, then report in short 
   Daily reports are written with `dbUpd()` (listed fields only), never as a whole record, or the SOS and `rq` are lost.
   On phones the last executor is remembered (`sga_sosw`) and «Гарах» keeps the Firebase session, so the SOS button works on the sign-in page (owner's decision 2026-12-30);
   computers sign out fully. A unit or admin signing in on that phone clears it. Ахлах: `sosPoll()` covers the last 7 days on its first run after sign-in.
+- SOS push (owner's decision 2026-12-31: the notification itself must carry the location): ахлах turns it on per device (`pushCard`, `sga_push`), stored in `dreg/<unit>/push/<id>` and copied to
+  `config/people/<unit>/<no>/push` (executors can read only their own records; no change of DB rules was needed). `sosFire()` calls the relay `tools/sos-push.gs` (Apps Script web app, URL in `PUSH_U`),
+  which reads the SOS record with the executor's own token and sends Web Push; its private key exists only in that script's properties: never regenerate it, or every device must be allowed again.
+  Wording and tap behaviour are in `sw.js` (first signal without location, then replaced by the one with location; tap = map). With `PUSH_U` empty the feature is hidden. Phones keep it after «Гарах», computers pause it;
+  another account signing in on the device ends it. The SOS itself and «Ахлах руу залгах» never wait for the relay. The test page has its own `test/sw.js`, `test/manifest.json` (made by `build-test.py`) and only sends the sample.
 - Executor's daily report: saved on the phone first (`sga_dout`), then sent by `doFlush()`; it never overwrites a newer server copy or a confirmed week. Statuses `net`/`lock`/`deny` stay on the phone.
 - Unit reports: `obSubmit()` puts the typed values in `sga_outbox` on the device the moment «Илгээх» is pressed, then checks and sends; the item is removed only after the server confirms.
   Nothing else may write `data/`. `S.data` holds only what the server has; the form shows it through `obView()` (server copy + waiting values). Districts work the same way (`distBegin/distEnd`, `sga_dist_dirty`).
@@ -71,7 +76,7 @@ Test URL: https://hookswayne664-hue.github.io/sga-bielelt/test/
 - `index.html` detects `/test/` (`SGA_TEST`): reads real data, but blocks every write (Firebase `_set`, Apps Script `api()`,
   Telegram, Auth account/password changes), shows an orange banner, and keeps its own localStorage (`sgatest:` prefix).
 - Workflow: do work on branch `dev`. To publish a preview, on `main` run
-  `git show dev:index.html > /tmp/dev.html && python tools/build-test.py /tmp/dev.html test/index.html`, commit only `test/index.html`, push.
+  `git show dev:index.html > /tmp/dev.html && python tools/build-test.py /tmp/dev.html test/index.html`, commit only the `test/` folder, push.
   The owner checks the test URL; only after their OK merge `dev` into `main` (root `index.html` = live site) and rebuild `test/`.
 - Never remove the `SGA_TEST` guards.
 
