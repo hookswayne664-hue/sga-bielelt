@@ -14,7 +14,8 @@ async function sos(d){
   const test=d.k==="test",tag=test?"sos-test":"sos-"+d.no+"-"+d.ts,loc=!!(d.lat&&d.lng),lt=loc?d.lt||d.ts:0,old=(await g.getNotifications({tag}))[0];
   if(old&&!test&&old.data&&old.data.lt>=lt)return; // хожуу ирсэн хуучин мэдэгдэл шинэ байршлыг дарахгүй
   const xy=loc?d.lat+", "+d.lng+(d.acc?" (±"+d.acc+" м)":""):"";
-  const L=loc?["📍 "+(d.ad||xy),d.ad?xy:"","Дохио "+day+(hm(lt)!==hm(x)?", байршил "+hm(lt):"")+". Дарж газрын зургийг нээнэ."]:["Байршил хараахан ирээгүй байна. Шууд залгана уу.","Дохио "+day];
+  const ad=String(d.ad||"").replace(/,?\s*(Монгол Улс|Монгол|Mongolia)\s*$/i,"").replace(/ \d{5}(?=,|$)/,"");
+  const L=loc?["📍 "+(ad||xy),ad?xy:"","Дохио "+day+(hm(lt)!==hm(x)?", байршил "+hm(lt):"")+". Дарж газрын зургийг нээнэ."]:["Байршил хараахан ирээгүй байна. Шууд залгана уу.","Дохио "+day];
   const o={body:L.filter(Boolean).join("\n"),tag,renotify:!d.q,silent:!!d.q,requireInteraction:true,icon:root+"icon-192.png",badge:root+"badge.png",timestamp:d.ts||Date.now(),data:{lt,test,m:loc?"https://maps.google.com/?q="+(+d.lat)+","+(+d.lng):""},actions:(loc?[{action:"map",title:"Газрын зураг"}]:[]).concat({action:"app",title:"Апп нээх"})};
   if(!d.q)o.vibrate=[600,200,600,200,600,200,1000];
   await g.showNotification((test?"ЖИШЭЭ: ":"")+"🚨 SOS, "+(d.no?d.no+"-р тойрог":"дохио ирлээ")+(d.name?", "+d.name:""),o);

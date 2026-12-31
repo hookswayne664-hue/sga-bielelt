@@ -2150,6 +2150,7 @@ function tHome(c){
     +"<div style='display:flex;gap:10px;flex-wrap:wrap;align-items:center'>"+(!(S.activePlans||[]).length?"":"<span class='chipw'>⏱ Сарын мэдээ илгээхэд <b>"+(dl===0?"өнөөдөр":dl+" хоног")+"</b>"+(dl===0?" эцсийн өдөр":" үлдлээ")+"</span>")
     +(isA?"":"<button class='btn bp' id='h_go'>Мэдээ оруулах</button>")+"</div></div>");
   if(!isA&&!isExec()&&typeof aDeadlineBanner==="function"){const db=mk("div");wrap.appendChild(db);aDeadlineBanner(db,S.user.code);}
+  if(isA&&SGA_TEST){const d=mk("div","card");d.id="pu_try";d.innerHTML="<h2 style='margin-bottom:4px'>🚨 SOS мэдэгдлийг энэ төхөөрөмж дээр турших</h2><p class='dlead'>Зөвхөн туршилтын хуудсанд харагдана. Жинхэнэ сайтад ахлахын «Миний хийх ажил» хэсэгт байна.</p><div style='margin-top:12px'></div>";wrap.appendChild(d);pushCard(mk("div"),d.lastElementChild,S.user.code,{},{});}
   const go=wrap.querySelector("#h_go");if(go)go.onclick=()=>renderTab("data");
   // --- Албаны үзүүлэлт ---
   const k=kpiObj();const hasK=k.cats.some(x=>num(x.done)!=null&&num(x.all));const hasW=k.weekly.items.some(x=>x.value!=="");
@@ -7364,7 +7365,7 @@ setInterval(()=>{sosPoll();},20000);setTimeout(()=>{sosPoll();},5000);
 // ---------- 🔔 SOS мэдэгдэл: ахлахын утас, компьютерт апп хаалттай үед ч очно (Web Push) ----------
 // Төхөөрөмж бүр: dreg/<нэгж>/push/<id> = {e,p,a,n,ts} → config/people/<нэгж>/<тойрог>/push руу {e,p,a} хуулагдана (илгээгч зөвхөн өөрийнхөө бүртгэлийг уншина).
 // Дамжуулагч: tools/sos-push.gs. Агуулгыг хүсэлтээс биш, хадгалагдсан SOS бичлэгээс авна. Мэдэгдлийн бичвэрийг sw.js бүрдүүлнэ.
-const PUSH_U="",PUSH_M="sga_push";
+const PUSH_U="https://script.google.com/macros/s/AKfycbwjF_peGGVFAbzb9GklamgJlzk1KNPO_P7lZiM-mWN_E5bb_Eu3uZgd_IqGES5UQ693/exec",PUSH_M="sga_push";
 function pushMem(){try{return JSON.parse(localStorage.getItem(PUSH_M)||"null");}catch{return null;}}
 function pushPerm(){try{return Notification.permission;}catch{return "none";}}
 function pushOnFor(u){const m=pushMem();return !!(m&&m.u===u&&pushPerm()==="granted");}
